@@ -1,0 +1,7 @@
+{
+  "name": "Tlanti4CAD",
+  "description": "A high-end, glassmorphism-styled 3D CAD application featuring algebraic tools, DICOM visualization, and ZIP file support. Inspired by Nomad Sculpt and ExoCAD.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
