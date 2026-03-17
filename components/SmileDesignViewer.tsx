@@ -10,9 +10,10 @@ interface SmileDesignViewerProps {
   opacity: number;
   onClick: (point: THREE.Vector3, event: MouseEvent) => void;
   onContextMenu?: (e: THREE.Event) => void;
+  cropPlanes?: THREE.Plane[];
 }
 
-export const SmileDesignViewer = forwardRef<THREE.Mesh, SmileDesignViewerProps>(({ file, visible, selected, opacity, onClick, onContextMenu }, ref) => {
+export const SmileDesignViewer = forwardRef<THREE.Mesh, SmileDesignViewerProps>(({ file, visible, selected, opacity, onClick, onContextMenu, cropPlanes = [] }, ref) => {
   const texture = useLoader(THREE.TextureLoader, file.url || '');
   
   // Calculate aspect ratio to maintain image dimensions
@@ -48,6 +49,7 @@ export const SmileDesignViewer = forwardRef<THREE.Mesh, SmileDesignViewerProps>(
         side={THREE.DoubleSide} 
         depthWrite={false} // Allow seeing through to models behind if needed, or overlay behavior
         toneMapped={false}
+        clippingPlanes={cropPlanes}
       />
       {selected && (
         <lineSegments>

@@ -6,23 +6,27 @@ import { Icons } from './Icons';
 import { THEME, ToolMode, FileData, MeshMetadata, DicomMetadata, Language, ThemeMode } from '../types';
 import { TRANSLATIONS } from '../utils/translations';
 import { handleFileUpload } from '../utils/fileLoader';
-import { analyzeSceneImage, generateMeshCommand } from '../utils/gemini';
 import { calculateMeshStats, subdivideGeometry } from '../utils/meshUtils';
 import { ModelViewer } from './ModelViewer';
 import { DicomViewer } from './DicomViewer';
 import { SmileDesignViewer } from './SmileDesignViewer';
-import { ToothSelector } from './ToothSelector';
 import { ShortcutsPanel } from './ShortcutsPanel';
-import { Dock, DockItem, DockLabel, DockIcon } from './ui/dock';
 import * as THREE from 'three';
 import { v4 as uuidv4 } from 'uuid';
 import clsx from 'clsx';
+import JSZip from 'jszip';
 import { DicomControls } from './DicomControls';
+import { DropdownNavigation } from './ui/dropdown-navigation';
+import { FileManager } from './FileManager';
+import { PropertiesPanel } from './PropertiesPanel';
+import { Dock } from './ui/dock-two';
+import { Odontogram } from './Odontogram';
 import { 
   Brush, Slice, Maximize, Ruler, Globe, Box, Grid3X3, Save, Eye, EyeOff, MoreHorizontal,
-  ArrowDownToLine, Copy, Upload, Layers, PenTool, Merge, Minimize2, Cylinder, AlignCenter, RotateCw, Magnet,
+  ArrowDownToLine, Copy, Upload, Layers, PenTool, Merge, Minimize2, Minimize, Cylinder, AlignCenter, RotateCw, Magnet,
   Settings, Languages, Sun, Moon, Sparkles, ChevronRight, ChevronLeft, BrainCircuit, Activity, HeartPulse,
-  Calculator, Triangle, Circle, Square, ChevronDown, ChevronUp, ScanLine, Printer, Smile, Pencil, Trash2, Keyboard
+  Calculator, Triangle, Circle, Square, ChevronDown, ChevronUp, ScanLine, Printer, Smile, Pencil, Trash2, Keyboard, MousePointer2,
+  Undo2, Redo2, Download, Search, SortAsc, Clock, Filter, ZoomIn, ZoomOut, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, Scissors, Cloud, PieChart, Cuboid, Move, X, Crop, Activity as ToothIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -40,6 +44,72 @@ const SceneCapture = ({ onCapture }: { onCapture: (blob: string) => void }) => {
     return null;
 };
 
+const CameraController = ({ zoomTrigger, selectedMesh }: { zoomTrigger: number, selectedMesh: THREE.Object3D | null }) => {
+  const { camera, controls, scene } = useThree();
+  useEffect(() => {
+    if (zoomTrigger > 0) {
+       const box = new THREE.Box3();
+       if (selectedMesh) {
+         box.setFromObject(selectedMesh);
+       } else {
+         // Get all visible meshes
+         scene.traverse((child) => {
+           if ((child as THREE.Mesh).isMesh && child.visible) {
+             box.expandByObject(child);
+           }
+         });
+       }
+       if (box.isEmpty()) return;
+       const size = box.getSize(new THREE.Vector3());
+       const center = box.getCenter(new THREE.Vector3());
+       const maxDim = Math.max(size.x, size.y, size.z);
+       const fov = (camera as THREE.PerspectiveCamera).fov * (Math.PI / 180);
+       let cameraZ = Math.abs(maxDim / 2 / Math.tan(fov / 2));
+       cameraZ *= 1.5;
+       camera.position.set(center.x, center.y, center.z + cameraZ);
+       camera.lookAt(center);
+       if (controls) {
+         (controls as any).target.copy(center);
+         (controls as any).update();
+       }
+    }
+  }, [zoomTrigger, selectedMesh, camera, controls, scene]);
+  return null;
+};
+
+const CropManager = ({ cropStart, cropEnd, setCropPlanes }: { cropStart: {x: number, y: number} | null, cropEnd: {x: number, y: number} | null, setCropPlanes: (planes: THREE.Plane[]) => void }) => {
+  const { camera, size, gl } = useThree();
+
+  useEffect(() => {
+    gl.localClippingEnabled = true;
+  }, [gl]);
+
+  useEffect(() => {
+    if (cropStart && cropEnd) {
+      const xMin = Math.min(cropStart.x, cropEnd.x) / size.width * 2 - 1;
+      const xMax = Math.max(cropStart.x, cropEnd.x) / size.width * 2 - 1;
+      const yMin = -(Math.max(cropStart.y, cropEnd.y) / size.height) * 2 + 1;
+      const yMax = -(Math.min(cropStart.y, cropEnd.y) / size.height) * 2 + 1;
+
+      const tl = new THREE.Vector3(xMin, yMax, -1).unproject(camera);
+      const tr = new THREE.Vector3(xMax, yMax, -1).unproject(camera);
+      const bl = new THREE.Vector3(xMin, yMin, -1).unproject(camera);
+      const br = new THREE.Vector3(xMax, yMin, -1).unproject(camera);
+
+      const cp = camera.position;
+
+      const leftPlane = new THREE.Plane().setFromCoplanarPoints(cp, tl, bl);
+      const rightPlane = new THREE.Plane().setFromCoplanarPoints(cp, br, tr);
+      const topPlane = new THREE.Plane().setFromCoplanarPoints(cp, tr, tl);
+      const bottomPlane = new THREE.Plane().setFromCoplanarPoints(cp, bl, br);
+
+      setCropPlanes([leftPlane, rightPlane, topPlane, bottomPlane]);
+    }
+  }, [cropStart, cropEnd, camera, size, setCropPlanes]);
+
+  return null;
+};
+
 // --- Sidebar Section Component ---
 const SidebarSection = ({ 
   title, 
@@ -50,7 +120,7 @@ const SidebarSection = ({
   themeMode 
 }: { 
   title: string, 
-  icon: React.ElementType, 
+  icon: any, 
   isOpen: boolean, 
   onToggle: () => void, 
   children?: React.ReactNode, 
@@ -61,9 +131,10 @@ const SidebarSection = ({
       <button 
         onClick={onToggle}
         className={clsx(
-          "w-full flex items-center justify-between p-3 text-xs font-semibold uppercase tracking-wider transition-colors",
-          themeMode === 'dark' ? "text-gray-400 hover:text-white hover:bg-white/5" : "text-gray-600 hover:text-black hover:bg-black/5",
-          isOpen && (themeMode === 'dark' ? "bg-white/5 text-white" : "bg-black/5 text-black")
+          "w-full flex items-center justify-between p-3 text-xs font-semibold uppercase tracking-wider transition-all duration-300",
+          themeMode === 'dark' ? "text-gray-400 hover:text-white" : "text-gray-600 hover:text-black",
+          THEME.glassHover,
+          isOpen && (themeMode === 'dark' ? "bg-white/10 text-white" : "bg-black/5 text-black")
         )}
       >
         <div className="flex items-center gap-2">
@@ -90,13 +161,62 @@ const SidebarSection = ({
   );
 };
 
-export const CadInterface: React.FC = () => {
-  const [language, setLanguage] = useState<Language>('en');
+interface CadInterfaceProps {
+  language: Language;
+  setLanguage: (lang: Language) => void;
+}
+
+export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguage }) => {
   const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+  const [isNavOpen, setIsNavOpen] = useState(false);
+  const [isOdontogramOpen, setIsOdontogramOpen] = useState(false);
   const t = TRANSLATIONS[language];
 
   const [activeTool, setActiveTool] = useState<ToolMode>('SELECT');
-  const [files, setFiles] = useState<FileData[]>([]);
+  
+  // History State for Undo/Redo
+  const [filesInternal, setFilesInternal] = useState<FileData[]>([]);
+  const [history, setHistory] = useState<FileData[][]>([[]]);
+  const [historyPointer, setHistoryPointer] = useState<number>(0);
+
+  const setFiles = useCallback((valOrFunc: React.SetStateAction<FileData[]>) => {
+    setFilesInternal((prev) => {
+      const nextState = typeof valOrFunc === 'function' ? (valOrFunc as any)(prev) : valOrFunc;
+      
+      setHistory((prevHistory) => {
+        const newHistory = prevHistory.slice(0, historyPointer + 1);
+        newHistory.push(nextState);
+        // Limit history size to prevent memory leaks
+        if (newHistory.length > 30) {
+            newHistory.shift();
+            setHistoryPointer(p => p - 1);
+        }
+        return newHistory;
+      });
+      setHistoryPointer((prevPointer) => Math.min(prevPointer + 1, 30));
+      
+      return nextState;
+    });
+  }, [historyPointer]);
+
+  const undo = useCallback(() => {
+    if (historyPointer > 0) {
+      const newPointer = historyPointer - 1;
+      setHistoryPointer(newPointer);
+      setFilesInternal(history[newPointer]);
+    }
+  }, [history, historyPointer]);
+
+  const redo = useCallback(() => {
+    if (historyPointer < history.length - 1) {
+      const newPointer = historyPointer + 1;
+      setHistoryPointer(newPointer);
+      setFilesInternal(history[newPointer]);
+    }
+  }, [history, historyPointer]);
+
+  const files = filesInternal;
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [transformSpace, setTransformSpace] = useState<'local' | 'world'>('local');
@@ -105,6 +225,9 @@ export const CadInterface: React.FC = () => {
   
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  
+  const [controlScheme, setControlScheme] = useState<'standard' | 'cad'>('cad');
+  const dragStartRef = useRef<{x: number, y: number} | null>(null);
   
   // Sidebar Sections State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -115,7 +238,8 @@ export const CadInterface: React.FC = () => {
     analysis: true,
     dicom: true,
     ai: false,
-    settings: false
+    settings: false,
+    meshTools: false
   });
 
   const toggleSection = (section: string) => {
@@ -125,6 +249,24 @@ export const CadInterface: React.FC = () => {
   // Renaming State
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
+
+  // File Manager Search & Sort
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOption, setSortOption] = useState<'date' | 'alpha'>('date');
+
+  const filteredAndSortedFiles = useMemo(() => {
+    let result = [...files];
+    if (searchQuery) {
+      result = result.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()));
+    }
+    if (sortOption === 'alpha') {
+      result.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return result;
+  }, [files, searchQuery, sortOption]);
+
+  // Sidebar Tabs
+  const [activeSidebarTab, setActiveSidebarTab] = useState<'project' | 'tools' | 'ai'>('project');
 
   // Dental State
   const [selectedTeeth, setSelectedTeeth] = useState<number[]>([]);
@@ -136,13 +278,17 @@ export const CadInterface: React.FC = () => {
   const [measurePoints, setMeasurePoints] = useState<THREE.Vector3[]>([]);
   const [contextMenu, setContextMenu] = useState<{x: number, y: number, type: 'object' | 'canvas', targetId?: string} | null>(null);
 
+  const [cropStart, setCropStart] = useState<{ x: number, y: number } | null>(null);
+  const [cropEnd, setCropEnd] = useState<{ x: number, y: number } | null>(null);
+  const [cropPlanes, setCropPlanes] = useState<THREE.Plane[]>([]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const orbitRef = useRef<any>(null);
   const transformRef = useRef<any>(null);
   const [selectedMesh, setSelectedMesh] = useState<THREE.Object3D | null>(null);
 
-  const bgClass = themeMode === 'dark' ? 'bg-[#050505] text-white' : 'bg-[#f0f0f0] text-gray-900';
-  const panelClass = themeMode === 'dark' ? THEME.glass : 'bg-white/80 border border-black/5 shadow-xl backdrop-blur-xl';
+  const bgClass = themeMode === 'dark' ? 'bg-[#050505] text-white' : 'bg-[#f8f9fa] text-gray-900';
+  const panelClass = themeMode === 'dark' ? THEME.glass : THEME.glassLight;
   const textMuted = themeMode === 'dark' ? 'text-gray-400' : 'text-gray-500';
 
   useEffect(() => {
@@ -259,6 +405,28 @@ export const CadInterface: React.FC = () => {
       setFiles(prev => prev.map(f => f.id === id ? { ...f, ...prop } : f));
   }, []);
 
+  const [zoomTrigger, setZoomTrigger] = useState(0);
+
+  const moveFileUp = useCallback((id: string) => {
+    setFiles(prev => {
+      const index = prev.findIndex(f => f.id === id);
+      if (index <= 0) return prev;
+      const newFiles = [...prev];
+      [newFiles[index - 1], newFiles[index]] = [newFiles[index], newFiles[index - 1]];
+      return newFiles;
+    });
+  }, []);
+
+  const moveFileDown = useCallback((id: string) => {
+    setFiles(prev => {
+      const index = prev.findIndex(f => f.id === id);
+      if (index === -1 || index === prev.length - 1) return prev;
+      const newFiles = [...prev];
+      [newFiles[index + 1], newFiles[index]] = [newFiles[index], newFiles[index + 1]];
+      return newFiles;
+    });
+  }, []);
+
   const handleObjectClick = useCallback((id: string, point: THREE.Vector3, event: MouseEvent) => {
       // Hotkey Logic from ExoCAD
       if (event.ctrlKey && event.shiftKey) {
@@ -281,29 +449,7 @@ export const CadInterface: React.FC = () => {
       }
   }, [activeTool, files]);
 
-  const handleAiCapture = async (imageData: string) => {
-      setIsAiProcessing(true);
-      const result = await analyzeSceneImage(imageData, aiPrompt);
-      setAiResponse(result || "Failed to analyze.");
-      setIsAiProcessing(false);
-  };
 
-  const triggerAnalysis = () => {
-      window.dispatchEvent(new Event('trigger-scene-capture'));
-  };
-
-  const handleAiCommand = async () => {
-      if (!aiPrompt) return;
-      setIsAiProcessing(true);
-      const command = await generateMeshCommand(aiPrompt);
-      if (command) {
-          setAiResponse(`Command recognized: ${command.operation}`);
-          if (command.operation === 'SUBDIVIDE') alert("Subdivision simulated.");
-      } else {
-          setAiResponse("Could not interpret command.");
-      }
-      setIsAiProcessing(false);
-  };
 
   // Renaming logic
   const handleRenameStart = (id: string, currentName: string) => {
@@ -316,6 +462,56 @@ export const CadInterface: React.FC = () => {
         updateFileProperty(renamingId, { name: renameValue });
         setRenamingId(null);
     }
+  };
+
+  const exportSceneToZip = async () => {
+      setLoading(true);
+      try {
+          const zip = new JSZip();
+          
+          files.forEach(file => {
+              if (file.buffer) {
+                  let ext = '';
+                  if (file.type === 'MODEL' && !file.name.includes('.')) ext = '.stl';
+                  else if (file.type === 'DICOM' && !file.name.includes('.')) ext = '.dcm';
+                  else if (file.type === 'IMAGE' && !file.name.includes('.')) ext = '.jpg';
+                  
+                  const filename = file.name.includes('.') ? file.name : `${file.name}${ext}`;
+                  zip.file(filename, file.buffer);
+              } else if (file.buffers) {
+                  const folder = zip.folder(file.name);
+                  file.buffers.forEach((buf, i) => {
+                      folder?.file(`slice_${i}.dcm`, buf);
+                  });
+              }
+          });
+          
+          const sceneMeta = files.map(f => ({
+              id: f.id,
+              name: f.name,
+              type: f.type,
+              position: f.position,
+              rotation: f.rotation,
+              scale: f.scale,
+              visible: f.visible,
+              opacity: f.opacity,
+              wireframe: f.wireframe,
+              windowCenter: f.windowCenter,
+              windowWidth: f.windowWidth,
+              sliceIndex: f.sliceIndex
+          }));
+          zip.file('scene.json', JSON.stringify(sceneMeta, null, 2));
+          
+          const content = await zip.generateAsync({ type: 'blob' });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(content);
+          link.download = 'tlanti4cad_scene.zip';
+          link.click();
+      } catch (error) {
+          console.error("Export failed", error);
+          alert("Failed to export scene.");
+      }
+      setLoading(false);
   };
 
   const exportSTL = (id: string) => {
@@ -351,8 +547,16 @@ export const CadInterface: React.FC = () => {
       }
       if (ctrl && e.code === 'KeyZ') {
           e.preventDefault();
-          // Undo Placeholder
-          console.log("Undo triggered");
+          if (e.shiftKey) {
+              redo();
+          } else {
+              undo();
+          }
+          return;
+      }
+      if (ctrl && e.code === 'KeyY') {
+          e.preventDefault();
+          redo();
           return;
       }
 
@@ -436,6 +640,37 @@ export const CadInterface: React.FC = () => {
   
   const resetView = () => orbitRef.current?.reset();
 
+  const handleZoom = (delta: number) => {
+    if (orbitRef.current) {
+      const camera = orbitRef.current.object;
+      const target = orbitRef.current.target;
+      const direction = new THREE.Vector3().subVectors(camera.position, target).normalize();
+      const distance = camera.position.distanceTo(target);
+      const newDistance = Math.max(0.1, distance * (1 + delta));
+      camera.position.copy(target).add(direction.multiplyScalar(newDistance));
+      orbitRef.current.update();
+    }
+  };
+
+  const handlePan = (dx: number, dy: number) => {
+    if (orbitRef.current) {
+      const camera = orbitRef.current.object;
+      const target = orbitRef.current.target;
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      const distance = camera.position.distanceTo(target);
+      const panSpeed = distance * 0.1;
+      
+      const panVector = new THREE.Vector3()
+        .addScaledVector(right, dx * panSpeed)
+        .addScaledVector(up, dy * panSpeed);
+        
+      camera.position.add(panVector);
+      target.add(panVector);
+      orbitRef.current.update();
+    }
+  };
+
   const handleTransformChange = () => {
     if (selectedMesh && selectedId) {
       setFiles(prev => prev.map(f => {
@@ -468,22 +703,41 @@ export const CadInterface: React.FC = () => {
     { id: 'ROTATE', label: 'Rotate (E)', icon: Icons.Rotate },
     { id: 'SCALE', label: 'Scale (R)', icon: Icons.Scale },
     { id: 'CLIP', label: 'Cut/Clip', icon: Slice },
+    { id: 'CROP', label: 'Crop Scene', icon: Crop },
+    { id: 'BOOLEAN_CUT', label: 'Boolean Cut', icon: Scissors },
     { id: 'SCULPT', label: 'Sculpt', icon: Brush },
-    { id: 'SEGMENT', label: 'Segment', icon: Icons.Layers },
+    { id: 'SEGMENT', label: 'Segment', icon: PieChart },
     { id: 'MEASURE', label: 'Measure (Ctrl+R)', icon: Icons.Measure },
   ];
 
   const expertTools = [
-      { label: "Insertion Direction", icon: ArrowDownToLine },
-      { label: "Copy/Mirror Tooth", icon: Copy },
-      { label: "Load Custom Model", icon: Upload },
-      { label: "Create Inlay Bottoms", icon: Layers },
-      { label: "Free-form", icon: PenTool, highlight: true },
-      { label: "Merge & Save", icon: Merge },
-      { label: "Set Min Thickness", icon: Minimize2 },
-      { label: "Production Blank", icon: Cylinder },
-      { label: "Model Alignment", icon: AlignCenter },
+      { id: 'INSERTION', label: "Insertion Direction", icon: ArrowDownToLine },
+      { id: 'CROWN', label: "Crown Bottoms", icon: Layers },
+      { id: 'COPY', label: "Copy/Mirror", icon: Copy },
+      { id: 'FREEFORM', label: "Free-form", icon: Brush },
+      { id: 'CONNECTORS', label: "Connectors", icon: Merge },
+      { id: 'THICKNESS', label: "Min Thickness", icon: Minimize2 },
+      { id: 'ARTICULATOR', label: "Articulator", icon: Box },
+      { id: 'ALIGN', label: "Model Alignment", icon: AlignCenter },
+      { id: 'EXPORT_PROD', label: "Export Production", icon: Printer },
   ];
+
+  const dockItems = [
+    ...tools.map(t => ({
+      icon: t.icon,
+      label: t.label,
+      active: activeTool === t.id,
+      onClick: () => setActiveTool(t.id as ToolMode)
+    })),
+    ...expertTools.map(t => ({
+      icon: t.icon,
+      label: t.label,
+      active: activeTool === t.id,
+      onClick: () => setActiveTool(t.id as ToolMode)
+    }))
+  ];
+
+
 
   const formatNumber = (num: number | undefined) => {
     if (num === undefined) return '-';
@@ -503,13 +757,87 @@ export const CadInterface: React.FC = () => {
   }, [measurePoints]);
 
   return (
-    <div className={clsx("w-full h-screen overflow-hidden flex relative flex-col transition-colors duration-500", bgClass)} onContextMenu={(e) => { if ((e.target as HTMLElement).tagName === 'CANVAS') { e.preventDefault(); setContextMenu({ x: e.clientX, y: e.clientY, type: 'canvas' }); } }} onClick={() => setContextMenu(null)}>
+    <div 
+      className={clsx("w-full h-screen overflow-hidden flex relative flex-col transition-colors duration-500", bgClass)} 
+      onPointerDown={(e) => { 
+        dragStartRef.current = { x: e.clientX, y: e.clientY }; 
+        if (activeTool === 'CROP' && (e.target as HTMLElement).tagName === 'CANVAS') {
+          const rect = (e.target as HTMLElement).getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          setCropStart({ x, y });
+          setCropEnd({ x, y });
+        }
+      }}
+      onPointerMove={(e) => {
+        if (activeTool === 'CROP' && cropStart) {
+          const canvas = document.querySelector('canvas');
+          if (canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            setCropEnd({ x, y });
+          }
+        }
+      }}
+      onPointerUp={(e) => {
+        if (activeTool === 'CROP' && cropStart && cropEnd) {
+          setCropStart(null);
+          setCropEnd(null);
+        }
+      }}
+      onContextMenu={(e) => { 
+        if ((e.target as HTMLElement).tagName === 'CANVAS') { 
+            e.preventDefault(); 
+            // Check for drag
+            if (dragStartRef.current) {
+                const dx = e.clientX - dragStartRef.current.x;
+                const dy = e.clientY - dragStartRef.current.y;
+                if (Math.sqrt(dx*dx + dy*dy) > 5) return; // It was a drag, don't show menu
+            }
+            setContextMenu({ x: e.clientX, y: e.clientY, type: 'canvas' }); 
+        } 
+      }} 
+      onClick={() => setContextMenu(null)}
+    >
       <ShortcutsPanel isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} themeMode={themeMode} />
+      <AnimatePresence>
+        {isOdontogramOpen && <Odontogram onClose={() => setIsOdontogramOpen(false)} />}
+      </AnimatePresence>
       <input type="file" multiple ref={fileInputRef} className="hidden" onChange={onFileChange} accept=".zip,.dcm,.dicom,.jpg,.png,.obj,.stl,.ply" />
       <div className="flex-grow relative w-full h-full">
+        {activeTool === 'CROP' && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex gap-2">
+            <div className="bg-black/70 text-white px-4 py-2 rounded-lg text-sm font-medium backdrop-blur-sm shadow-lg border border-white/10">
+              Draw a box to crop the scene
+            </div>
+          </div>
+        )}
+        {cropPlanes.length > 0 && (
+          <div className="absolute top-4 right-4 z-50">
+            <button 
+              onClick={() => setCropPlanes([])}
+              className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-lg transition-colors flex items-center gap-2"
+            >
+              <X size={16} /> Reset Crop
+            </button>
+          </div>
+        )}
+        {activeTool === 'CROP' && cropStart && cropEnd && (
+          <div 
+            className="absolute border-2 border-blue-500 bg-blue-500/20 pointer-events-none z-50"
+            style={{
+              left: Math.min(cropStart.x, cropEnd.x),
+              top: Math.min(cropStart.y, cropEnd.y),
+              width: Math.abs(cropEnd.x - cropStart.x),
+              height: Math.abs(cropEnd.y - cropStart.y)
+            }}
+          />
+        )}
         {/* Increased 'far' plane to 100000 to handle large dental scans in microns */}
         <Canvas shadows camera={{ position: [8, 8, 8], fov: 45, far: 100000, near: 0.1 }} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }}>
-          <SceneCapture onCapture={handleAiCapture} />
+          <CameraController zoomTrigger={zoomTrigger} selectedMesh={selectedMesh} />
+          <CropManager cropStart={cropStart} cropEnd={cropEnd} setCropPlanes={setCropPlanes} />
           <color attach="background" args={[themeMode === 'dark' ? '#111' : '#f0f0f0']} />
           <Environment preset={themeMode === 'dark' ? 'city' : 'studio'} />
           <group>
@@ -517,15 +845,49 @@ export const CadInterface: React.FC = () => {
             <Suspense fallback={null}>
               {/* Enabled Center to ensure imported models appear at the world origin, fixing 'invisible' uploads that are far away */}
               <Center>
-                {files.map(file => (
-                   file.type === 'MODEL' ? (
-                     <ModelViewer key={file.id} file={file} ref={(node) => { if (file.id === selectedId && node && selectedMesh?.uuid !== node.uuid) setSelectedMesh(node); }} visible={file.visible} selected={selectedId === file.id} onClick={(point, e) => handleObjectClick(file.id, point, e)} onMiddleClick={handleCenterView} onContextMenu={(e) => handleContextMenu(e, 'object', file.id)} activeTool={activeTool} onMetadataLoaded={updateFileMetadata} />
-                   ) : file.type === 'IMAGE' ? (
-                     <SmileDesignViewer key={file.id} file={file} ref={(node) => { if (file.id === selectedId && node && selectedMesh?.uuid !== node.uuid) setSelectedMesh(node); }} visible={file.visible} selected={selectedId === file.id} opacity={file.opacity} onClick={(point, e) => handleObjectClick(file.id, point, e)} onContextMenu={(e) => handleContextMenu(e, 'object', file.id)} />
-                   ) : (
-                     <DicomViewer key={file.id} file={file} ref={(node) => { if (file.id === selectedId && node && selectedMesh?.uuid !== node.uuid) setSelectedMesh(node); }} visible={file.visible} onMiddleClick={handleCenterView} onClick={(point, e) => handleObjectClick(file.id, point, e)} onMetadataLoaded={updateDicomMetadata} />
-                   )
-                ))}
+                {(() => {
+                  const renderNode = (file: FileData, parentOpacity: number = 1, parentWireframe: boolean = false) => {
+                    const isNodeVisible = (f: FileData): boolean => {
+                      if (!f.visible) return false;
+                      if (f.parentId) {
+                        const parent = files.find(p => p.id === f.parentId);
+                        if (parent) return isNodeVisible(parent);
+                      }
+                      return true;
+                    };
+                    const visible = isNodeVisible(file);
+                    const effectiveOpacity = file.opacity * parentOpacity;
+                    const effectiveWireframe = file.wireframe || parentWireframe;
+
+                    if (file.type === 'GROUP') {
+                      const children = files.filter(f => f.parentId === file.id);
+                      return (
+                        <group 
+                          key={file.id} 
+                          position={file.position} 
+                          rotation={file.rotation as any} 
+                          scale={file.scale}
+                          ref={(node) => { if (file.id === selectedId && node && selectedMesh?.uuid !== node.uuid) setSelectedMesh(node); }}
+                        >
+                          {children.map(child => renderNode(child, effectiveOpacity, effectiveWireframe))}
+                        </group>
+                      );
+                    }
+
+                    // Create a modified file object for the viewers
+                    const displayFile = { ...file, opacity: effectiveOpacity, wireframe: effectiveWireframe };
+
+                    return file.type === 'MODEL' ? (
+                       <ModelViewer key={file.id} file={displayFile} ref={(node) => { if (file.id === selectedId && node && selectedMesh?.uuid !== node.uuid) setSelectedMesh(node); }} visible={visible} selected={selectedId === file.id} onClick={(point, e) => handleObjectClick(file.id, point, e)} onMiddleClick={handleCenterView} onContextMenu={(e) => handleContextMenu(e, 'object', file.id)} activeTool={activeTool} onMetadataLoaded={updateFileMetadata} onSculptStart={() => { if (orbitRef.current) orbitRef.current.enabled = false; }} onSculptEnd={() => { if (orbitRef.current) orbitRef.current.enabled = true; }} cropPlanes={cropPlanes} />
+                     ) : file.type === 'IMAGE' ? (
+                       <SmileDesignViewer key={file.id} file={displayFile} ref={(node) => { if (file.id === selectedId && node && selectedMesh?.uuid !== node.uuid) setSelectedMesh(node); }} visible={visible} selected={selectedId === file.id} opacity={displayFile.opacity} onClick={(point, e) => handleObjectClick(file.id, point, e)} onContextMenu={(e) => handleContextMenu(e, 'object', file.id)} cropPlanes={cropPlanes} />
+                     ) : (
+                       <DicomViewer key={file.id} file={displayFile} ref={(node) => { if (file.id === selectedId && node && selectedMesh?.uuid !== node.uuid) setSelectedMesh(node); }} visible={visible} onMiddleClick={handleCenterView} onClick={(point, e) => handleObjectClick(file.id, point, e)} onMetadataLoaded={updateDicomMetadata} cropPlanes={cropPlanes} />
+                     );
+                  };
+
+                  return files.filter(f => !f.parentId).map(f => renderNode(f));
+                })()}
               </Center>
             </Suspense>
             {activeTool === 'MEASURE' && (
@@ -535,22 +897,114 @@ export const CadInterface: React.FC = () => {
                 </>
             )}
             {selectedId && selectedMesh && ['MOVE', 'ROTATE', 'SCALE'].includes(activeTool) && (
-               <TransformControls ref={transformRef} object={selectedMesh} mode={activeTool === 'ROTATE' ? 'rotate' : activeTool === 'SCALE' ? 'scale' : 'translate'} space={transformSpace} size={1.0} onMouseUp={handleTransformChange} translationSnap={snapValue || undefined} rotationSnap={snapValue ? THREE.MathUtils.degToRad(snapValue * 10) : undefined} scaleSnap={snapValue ? snapValue * 0.1 : undefined} onDraggingChanged={(e) => { if (orbitRef.current) orbitRef.current.enabled = !e.value; }} />
+               <TransformControls ref={transformRef} object={selectedMesh} mode={activeTool === 'ROTATE' ? 'rotate' : activeTool === 'SCALE' ? 'scale' : 'translate'} space={transformSpace} size={1.0} onMouseDown={() => { if (orbitRef.current) orbitRef.current.enabled = false; }} onMouseUp={(e) => { if (orbitRef.current) orbitRef.current.enabled = true; handleTransformChange(); }} translationSnap={snapValue || undefined} rotationSnap={snapValue ? THREE.MathUtils.degToRad(snapValue * 10) : undefined} scaleSnap={snapValue ? snapValue * 0.1 : undefined} />
             )}
             {activeTool === 'CLIP' && (<mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[15, 15]} /><meshBasicMaterial color="#FA93FA" opacity={0.1} transparent side={THREE.DoubleSide} /><lineSegments><edgesGeometry args={[new THREE.PlaneGeometry(15, 15)]} /><lineBasicMaterial color="#FA93FA" /></lineSegments></mesh>)}
           </group>
-          <OrbitControls ref={orbitRef} makeDefault enableDamping dampingFactor={0.05} mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }} />
+          <OrbitControls 
+            ref={orbitRef} 
+            makeDefault 
+            enableDamping 
+            dampingFactor={0.05} 
+            zoomSpeed={0.8}
+            panSpeed={0.8}
+            rotateSpeed={0.8}
+            minDistance={0.1}
+            maxDistance={1000}
+            enabled={activeTool !== 'CROP'}
+            mouseButtons={{
+                LEFT: controlScheme === 'cad' ? THREE.MOUSE.ROTATE : THREE.MOUSE.ROTATE,
+                MIDDLE: controlScheme === 'cad' ? THREE.MOUSE.PAN : THREE.MOUSE.DOLLY,
+                RIGHT: controlScheme === 'cad' ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN
+            }}
+          />
           <GizmoHelper alignment="top-right" margin={[80, 80]}><GizmoViewport axisColors={['#FA93FA', '#C967E8', '#983AD6']} labelColor="white" /></GizmoHelper>
         </Canvas>
         
         {/* Context Menu & Header Omitted for brevity (Standard implementations preserved from previous file) */}
-        {contextMenu && (<div className={clsx("absolute z-50 min-w-[200px] backdrop-blur-xl border rounded-xl shadow-2xl py-1 overflow-hidden animate-in fade-in zoom-in-95 duration-100", themeMode === 'dark' ? "bg-neutral-900/90 border-white/10" : "bg-white/90 border-black/10")} style={{ top: contextMenu.y, left: contextMenu.x }} onClick={(e) => e.stopPropagation()}>{contextMenu.type === 'object' && contextMenu.targetId ? (<><div className={clsx("px-4 py-2 text-xs font-bold border-b", themeMode === 'dark' ? "text-gray-400 border-white/10" : "text-gray-500 border-black/10")}>OBJECT MENU</div><button onClick={() => { focusSelection(contextMenu.targetId); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")}><Maximize size={14} /> Zoom to Object</button><button onClick={() => { toggleVisibility(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")}><Eye size={14} /> Toggle Visibility</button><button onClick={() => { toggleWireframe(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")}><Grid3X3 size={14} /> Toggle Wireframe</button><div className={clsx("h-px my-1", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} /><button onClick={() => { exportSTL(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm hover:bg-white/10 text-[#FA93FA] flex items-center gap-2")}><Save size={14} /> {t.export_stl}</button></>) : (<><div className={clsx("px-4 py-2 text-xs font-bold border-b", themeMode === 'dark' ? "text-gray-400 border-white/10" : "text-gray-500 border-black/10")}>GENERAL</div><button onClick={() => { setGridVisible(!gridVisible); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")}><Grid3X3 size={14} /> Toggle Grid</button><button onClick={() => { resetView(); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")}><Maximize size={14} /> {t.reset_view}</button></>)}</div>)}
-        <div className="absolute top-0 left-0 right-0 h-16 pointer-events-none flex justify-between items-center px-6 z-10">
-           <div className="pointer-events-auto flex items-center gap-4"><div className={`w-10 h-10 rounded-xl ${THEME.gradient} flex items-center justify-center font-bold text-black shadow-lg shadow-purple-500/20`}>TL</div><h1 className="text-xl font-bold tracking-tight hidden md:block">Tlanti<span className={THEME.gradientText}>4CAD</span></h1><div className="flex gap-2 ml-4"><button onClick={() => setGridVisible(!gridVisible)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", gridVisible ? "text-[#FA93FA]" : "text-gray-400")}><Grid3X3 size={18} /></button><button onClick={() => setShortcutsOpen(!shortcutsOpen)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", shortcutsOpen ? "text-[#FA93FA]" : "text-gray-400")} title={t.shortcuts}><Keyboard size={18} /></button></div></div>
-           <div className={clsx("pointer-events-auto px-4 py-2 rounded-2xl flex gap-4 items-center border", panelClass)}><button onClick={triggerUpload} className={clsx("flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all hover:scale-105 active:scale-95", THEME.gradient)}><Upload size={16} className="text-black" /> <span className="text-black font-semibold">{t.import}</span></button><div className={clsx("h-6 w-px", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} /><div className="flex items-center gap-2 text-xs text-gray-400 font-mono"><Box size={14} />{files.length} ITEMS</div></div>
+        {contextMenu && (<div className={clsx("absolute z-50 min-w-[200px] backdrop-blur-2xl border rounded-xl shadow-2xl py-1 overflow-hidden animate-in fade-in zoom-in-95 duration-100", themeMode === 'dark' ? "bg-black/60 border-white/10" : "bg-white/60 border-black/10")} style={{ top: contextMenu.y, left: contextMenu.x }} onClick={(e) => e.stopPropagation()}>{contextMenu.type === 'object' && contextMenu.targetId ? (<><div className={clsx("px-4 py-2 text-xs font-bold border-b", themeMode === 'dark' ? "text-gray-400 border-white/10" : "text-gray-500 border-black/10")}>OBJECT MENU</div><button onClick={() => { focusSelection(contextMenu.targetId); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Zoom to Object"><Maximize size={14} /> Zoom to Object</button><button onClick={() => { toggleVisibility(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Toggle Visibility"><Eye size={14} /> Toggle Visibility</button><button onClick={() => { toggleWireframe(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Toggle Wireframe"><Grid3X3 size={14} /> Toggle Wireframe</button><div className={clsx("h-px my-1", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} /><button onClick={() => { exportSTL(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm hover:bg-white/10 text-[#FA93FA] flex items-center gap-2")} title="Export STL"><Save size={14} /> {t.export_stl}</button></>) : (<><div className={clsx("px-4 py-2 text-xs font-bold border-b", themeMode === 'dark' ? "text-gray-400 border-white/10" : "text-gray-500 border-black/10")}>GENERAL</div><button onClick={() => { setGridVisible(!gridVisible); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Toggle Grid"><Grid3X3 size={14} /> Toggle Grid</button><button onClick={() => { resetView(); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Reset View"><Maximize size={14} /> {t.reset_view}</button></>)}</div>)}
+        <div className={clsx("absolute top-0 left-0 right-0 h-16 flex justify-between items-center px-6 z-10 backdrop-blur-md border-b transition-all duration-300", themeMode === 'dark' ? "bg-black/20 border-white/5" : "bg-white/20 border-black/5")}>
+           <div className="flex items-center gap-4">
+               <div className={`w-10 h-10 rounded-xl ${THEME.gradient} flex items-center justify-center font-bold text-black shadow-lg shadow-purple-500/20`}>TL</div>
+               <h1 className="text-xl font-bold tracking-tight hidden md:block">Tlanti<span className={THEME.gradientText}>4CAD</span></h1>
+               
+               <div className="ml-4 pointer-events-auto">
+                 <DropdownNavigation navItems={[
+                    {
+                      id: 1,
+                      label: "File",
+                      subMenus: [
+                        {
+                          title: "Scene",
+                          items: [
+                            { label: "Import", description: "Import 3D models or DICOM", icon: Upload, onClick: triggerUpload },
+                            { label: "Export", description: "Export scene to ZIP", icon: Download, onClick: exportSceneToZip },
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      id: 2,
+                      label: "Edit",
+                      subMenus: [
+                        {
+                          title: "History",
+                          items: [
+                            { label: "Undo", description: "Undo last action", icon: Undo2, onClick: undo },
+                            { label: "Redo", description: "Redo last action", icon: Redo2, onClick: redo },
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      id: 3,
+                      label: "View",
+                      subMenus: [
+                        {
+                          title: "Canvas",
+                          items: [
+                            { label: "Toggle Grid", description: "Show/hide grid", icon: Grid3X3, onClick: () => setGridVisible(!gridVisible) },
+                            { label: "Reset View", description: "Reset camera position", icon: Maximize, onClick: resetView },
+                          ]
+                        },
+                        {
+                          title: "Appearance",
+                          items: [
+                            { label: "Toggle Theme", description: "Switch light/dark mode", icon: themeMode === 'dark' ? Sun : Moon, onClick: () => setThemeMode(themeMode === 'dark' ? 'light' : 'dark') },
+                          ]
+                        }
+                      ]
+                    }
+                 ]} />
+               </div>
+               
+               <div className="flex gap-1 ml-4 bg-black/20 backdrop-blur-md p-1 rounded-lg border border-white/10">
+                   <button onClick={undo} disabled={historyPointer <= 0} className={clsx("p-2 rounded-md transition-colors", historyPointer > 0 ? "hover:bg-white/10 text-white" : "text-gray-600 cursor-not-allowed")} title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
+                   <button onClick={redo} disabled={historyPointer >= history.length - 1} className={clsx("p-2 rounded-md transition-colors", historyPointer < history.length - 1 ? "hover:bg-white/10 text-white" : "text-gray-600 cursor-not-allowed")} title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
+                   <div className={clsx("w-px h-4 self-center mx-1", themeMode === 'dark' ? "bg-white/20" : "bg-black/20")} />
+                   <button onClick={() => setZoomTrigger(z => z + 1)} className={clsx("p-2 rounded-md transition-colors hover:bg-white/10 text-white")} title="Zoom to Fit"><Maximize size={16} /></button>
+               </div>
+               <div className="flex gap-2 ml-2">
+                   <button onClick={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", themeMode === 'dark' ? "text-yellow-400" : "text-gray-600")} title="Toggle Theme">{themeMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
+                   <button onClick={() => setLanguage(language === 'en' ? 'es' : 'en')} className="p-2 rounded-lg hover:bg-white/10 transition-colors text-gray-400" title="Toggle Language"><Languages size={18} /></button>
+                   <button onClick={() => setIsOdontogramOpen(!isOdontogramOpen)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", isOdontogramOpen ? "text-[#FA93FA]" : "text-gray-400")} title="Odontogram"><ToothIcon size={18} /></button>
+                   <button onClick={() => setShortcutsOpen(!shortcutsOpen)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", shortcutsOpen ? "text-[#FA93FA]" : "text-gray-400")} title={t.shortcuts}><Keyboard size={18} /></button>
+                   <button onClick={() => setIsNavOpen(!isNavOpen)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", isNavOpen ? "text-[#FA93FA]" : "text-gray-400")} title="Navigation"><Globe size={18} /></button>
+               </div>
+           </div>
+           <div className={clsx("pointer-events-auto px-4 py-2 rounded-2xl flex gap-4 items-center border", panelClass)}>
+               <button onClick={exportSceneToZip} className={clsx("flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all hover:bg-white/10", themeMode === 'dark' ? "text-gray-300" : "text-gray-700")} title="Export Scene to ZIP"><Download size={14} /> Export</button>
+               <button onClick={triggerUpload} className={clsx("flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all hover:scale-105 active:scale-95", THEME.gradient)} title="Import"><Upload size={16} className="text-black" /> <span className="text-black font-semibold">{t.import}</span></button>
+               <div className={clsx("h-6 w-px", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} />
+               <div className="flex items-center gap-2 text-xs text-gray-400 font-mono"><Box size={14} />{files.length} ITEMS</div>
+           </div>
         </div>
       </div>
       
+
+
+
+
       {/* Dicom Controls Overlay */}
       {selectedFile && selectedFile.type === 'DICOM' && (
           <DicomControls 
@@ -560,208 +1014,52 @@ export const CadInterface: React.FC = () => {
           />
       )}
 
-      {/* Expert Tools at Bottom */}
-      <motion.div initial={{ y: "calc(100% - 6px)" }} whileHover={{ y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 30 }} className={clsx("absolute bottom-0 left-0 right-0 z-[60] h-32 backdrop-blur-xl border-t shadow-[0_-10px_40_rgba(0,0,0,0.5)] flex flex-col", themeMode === 'dark' ? "bg-[#111]/95 border-[#FA93FA]/30" : "bg-white/95 border-gray-300")}><div className="absolute top-0 w-full h-1.5 bg-gray-400/20 hover:bg-[#FA93FA] transition-colors cursor-row-resize flex items-center justify-center"><div className="w-12 h-0.5 bg-gray-400/50 rounded-full" /></div><div className="flex-1 flex items-center justify-center gap-8 px-10 overflow-x-auto pb-2 pt-4">{expertTools.map((tool, index) => (<div key={index} className="group flex flex-col items-center gap-2 cursor-pointer min-w-[80px]"><div className={clsx("w-12 h-12 rounded-full flex items-center justify-center border transition-all duration-300", tool.highlight ? "bg-[#FA93FA] border-[#FA93FA] text-black shadow-[0_0_15px_rgba(250,147,250,0.5)]" : themeMode === 'dark' ? "bg-white/5 border-white/10 text-gray-400 hover:border-[#FA93FA] hover:text-[#FA93FA]" : "bg-gray-100 border-gray-200 text-gray-500 hover:border-[#FA93FA] hover:text-[#FA93FA]")}><tool.icon size={20} /></div><span className={clsx("text-[10px] font-medium tracking-wide uppercase text-center transition-colors", tool.highlight ? "text-[#FA93FA]" : textMuted)}>{tool.label}</span></div>))}</div></motion.div>
-      
-      {/* Dock Tools */}
-      <div className="absolute bottom-6 left-0 right-0 z-50 pointer-events-none flex justify-center"><div className="pointer-events-auto"><Dock magnification={60} distance={100} className={panelClass}>{tools.map((tool) => (<DockItem key={tool.id} onClick={() => setActiveTool(tool.id as ToolMode)} className={clsx("aspect-square rounded-2xl transition-colors cursor-pointer", activeTool === tool.id ? (themeMode === 'dark' ? "bg-white/20" : "bg-black/10") : "hover:bg-white/10")}><DockLabel>{tool.label}</DockLabel><DockIcon><tool.icon className={clsx("w-6 h-6", activeTool === tool.id ? "text-[#FA93FA]" : themeMode === 'dark' ? "text-gray-300" : "text-gray-600")} /></DockIcon></DockItem>))}<div className={clsx("w-px h-8 self-center mx-2", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} /><DockItem onClick={resetView} className="aspect-square rounded-2xl hover:bg-white/10 cursor-pointer"><DockLabel>{t.reset_view}</DockLabel><DockIcon><Maximize className={clsx("w-6 h-6", themeMode === 'dark' ? "text-white" : "text-black")} /></DockIcon></DockItem></Dock></div></div>
-      
-      {/* Collapsible Sidebar */}
-      <div className={clsx("absolute top-20 right-4 w-80 rounded-2xl flex flex-col overflow-hidden border transition-all duration-300 max-h-[calc(100vh-160px)] z-40", panelClass, (!sidebarOpen) ? "translate-x-[340px]" : "translate-x-0")}>
-         <button onClick={() => setSidebarOpen(!sidebarOpen)} className={clsx("absolute top-4 -left-8 w-8 h-8 rounded-l-lg flex items-center justify-center border-l border-t border-b", panelClass, themeMode === 'dark' ? "text-white" : "text-black")}>{sidebarOpen ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}</button>
-         
-         <div className="flex-grow overflow-y-auto">
-            
-            {/* 1. File Manager (Previously Layers) */}
-            <SidebarSection title={t.file_manager || t.layers} icon={Layers} isOpen={openSections.layers} onToggle={() => toggleSection('layers')} themeMode={themeMode}>
-               <div className="space-y-1">
-                 {files.length === 0 && <div className="text-center py-4 text-xs text-gray-500">No objects in scene</div>}
-                 {files.map(file => (
-                    <div key={file.id} onClick={() => setSelectedId(file.id)} className={clsx("p-2 rounded-lg flex flex-col cursor-pointer border border-transparent transition-all group", selectedId === file.id ? "bg-[#FA93FA]/20 border-[#FA93FA]/30" : themeMode === 'dark' ? "hover:bg-white/5" : "hover:bg-black/5")}>
-                        <div className="flex items-center justify-between w-full">
-                            <div className="flex items-center gap-2 overflow-hidden flex-grow">
-                                {file.type === 'DICOM' ? <Activity size={14} className="text-blue-400" /> : file.type === 'IMAGE' ? <Smile size={14} className="text-orange-400" /> : <Box size={14} className={selectedId === file.id ? "text-[#FA93FA]" : textMuted} />}
-                                {renamingId === file.id ? (
-                                    <input 
-                                        type="text" 
-                                        value={renameValue} 
-                                        onChange={(e) => setRenameValue(e.target.value)}
-                                        onBlur={handleRenameSave}
-                                        onKeyDown={(e) => e.key === 'Enter' && handleRenameSave()}
-                                        autoFocus
-                                        className={clsx("w-full bg-transparent text-xs border-b focus:outline-none", themeMode === 'dark' ? "border-[#FA93FA] text-white" : "border-[#FA93FA] text-black")}
-                                        onClick={(e) => e.stopPropagation()}
-                                    />
-                                ) : (
-                                    <span 
-                                        className={clsx("text-xs truncate w-32", themeMode === 'dark' ? "text-gray-300" : "text-gray-700")}
-                                        onDoubleClick={(e) => {
-                                            e.stopPropagation();
-                                            handleRenameStart(file.id, file.name);
-                                        }}
-                                        title={file.name}
-                                    >{file.name}</span>
-                                )}
-                            </div>
-                            <div className="flex gap-1 items-center">
-                                <button onClick={(e) => { e.stopPropagation(); toggleVisibility(file.id); }} className={clsx("p-1", textMuted)}>{file.visible ? <Eye size={12} /> : <EyeOff size={12} />}</button>
-                                {selectedId === file.id && renamingId !== file.id && (
-                                     <>
-                                        <button onClick={(e) => { e.stopPropagation(); handleRenameStart(file.id, file.name); }} className={clsx("p-1 hover:text-[#FA93FA]", textMuted)} title={t.rename}>
-                                            <Pencil size={12} />
-                                        </button>
-                                        <button onClick={(e) => { e.stopPropagation(); deleteFile(file.id); }} className={clsx("p-1 hover:text-red-500", textMuted)} title={t.delete}>
-                                            <Trash2 size={12} /> 
-                                        </button>
-                                     </>
-                                )}
-                            </div>
-                        </div>
-                        {selectedId === file.id && (
-                             <div className="mt-2 pl-2 border-l-2 border-[#FA93FA]/30 space-y-2">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[9px] text-gray-500">{t.opacity}</span>
-                                    <input type="range" min="0" max="1" step="0.1" value={file.opacity} onChange={(e) => setOpacity(file.id, parseFloat(e.target.value))} className="w-full h-1 bg-gray-500 rounded-lg appearance-none cursor-pointer accent-[#FA93FA]" />
-                                </div>
-                             </div>
-                        )}
-                    </div>
-                 ))}
-               </div>
-            </SidebarSection>
+      {/* File Manager Sidebar */}
+      <FileManager 
+        files={files}
+        setFiles={setFiles}
+        selectedId={selectedId}
+        setSelectedId={setSelectedId}
+        themeMode={themeMode}
+      />
 
-            {/* 2. Dental Rx Section */}
-            <SidebarSection title={t.dental_mode} icon={HeartPulse} isOpen={openSections.dental} onToggle={() => toggleSection('dental')} themeMode={themeMode}>
-               <div className="space-y-4">
-                  <ToothSelector selectedTeeth={selectedTeeth} onSelectionChange={setSelectedTeeth} themeMode={themeMode} />
-                  <div className={clsx("p-3 rounded-xl border", themeMode === 'dark' ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
-                      <h4 className={clsx("text-[10px] font-bold uppercase mb-2 flex items-center gap-2", textMuted)}><BrainCircuit size={12} /> {t.implant_planning}</h4>
-                      <button 
-                          onClick={() => {
-                              setAiPrompt(`Analyze this dental case for implant planning. Selected teeth: ${selectedTeeth.join(', ')}. Suggest optimal implant positions and angulation.`);
-                              setOpenSections(prev => ({...prev, ai: true}));
-                          }}
-                          className={clsx("w-full py-2 rounded-lg text-xs font-bold transition-all", THEME.gradient, "text-black")}
-                      >
-                          Generate AI Implant Plan
-                      </button>
-                  </div>
-               </div>
-            </SidebarSection>
-            
-            {/* 3. Smile Design */}
-            <SidebarSection title={t.smile_design} icon={Smile} isOpen={openSections.smile} onToggle={() => toggleSection('smile')} themeMode={themeMode}>
-               <div className="space-y-2 text-center">
-                   <p className="text-[10px] text-gray-500 mb-2">Upload a patient photo to overlay on 3D models.</p>
-                   <button onClick={triggerUpload} className={clsx("w-full py-2 rounded-lg text-xs font-bold border transition-colors", themeMode === 'dark' ? "border-white/20 hover:bg-white/10" : "border-gray-300 hover:bg-gray-100")}>{t.upload_face_photo}</button>
-               </div>
-            </SidebarSection>
+      {/* Properties Panel */}
+      <PropertiesPanel
+        file={selectedFile || null}
+        onUpdate={updateFileProperty}
+        themeMode={themeMode}
+      />
 
-            {/* 4. Algebra & Geometry */}
-            <SidebarSection title={t.algebra} icon={Calculator} isOpen={openSections.algebra} onToggle={() => toggleSection('algebra')} themeMode={themeMode}>
-               <div className="space-y-3">
-                  <h4 className={clsx("text-[10px] font-bold uppercase", textMuted)}>{t.primitives}</h4>
-                  <div className="grid grid-cols-3 gap-2">
-                     <button onClick={() => createPrimitive('cube')} className={clsx("flex flex-col items-center gap-1 p-2 rounded border transition-colors", themeMode === 'dark' ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-50 border-gray-200 hover:bg-gray-100")}>
-                        <Square size={16} /> <span className="text-[9px]">{t.create_cube}</span>
-                     </button>
-                     <button onClick={() => createPrimitive('sphere')} className={clsx("flex flex-col items-center gap-1 p-2 rounded border transition-colors", themeMode === 'dark' ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-50 border-gray-200 hover:bg-gray-100")}>
-                        <Circle size={16} /> <span className="text-[9px]">{t.create_sphere}</span>
-                     </button>
-                     <button onClick={() => createPrimitive('cylinder')} className={clsx("flex flex-col items-center gap-1 p-2 rounded border transition-colors", themeMode === 'dark' ? "bg-white/5 border-white/10 hover:bg-white/10" : "bg-gray-50 border-gray-200 hover:bg-gray-100")}>
-                        <Cylinder size={16} /> <span className="text-[9px]">{t.create_cylinder}</span>
-                     </button>
-                  </div>
-               </div>
-            </SidebarSection>
-
-            {/* 5. Mesh Analysis */}
-            <SidebarSection title={t.mesh_analysis} icon={ScanLine} isOpen={openSections.analysis} onToggle={() => toggleSection('analysis')} themeMode={themeMode}>
-               {selectedFile && selectedFile.type === 'MODEL' ? (
-                   <div className="grid grid-cols-2 gap-2">
-                      <div className={clsx("p-2 rounded border", themeMode === 'dark' ? "bg-white/5 border-white/5" : "bg-white border-gray-200")}>
-                         <p className="text-[9px] text-gray-500">{t.triangles}</p>
-                         <p className={clsx("text-xs font-mono", themeMode === 'dark' ? "text-white" : "text-black")}>{formatNumber(selectedFile.metadata?.triangles)}</p>
-                      </div>
-                      <div className={clsx("p-2 rounded border", themeMode === 'dark' ? "bg-white/5 border-white/5" : "bg-white border-gray-200")}>
-                         <p className="text-[9px] text-gray-500">{t.vertices}</p>
-                         <p className={clsx("text-xs font-mono", themeMode === 'dark' ? "text-white" : "text-black")}>{formatNumber(selectedFile.metadata?.vertices)}</p>
-                      </div>
-                      <div className={clsx("p-2 rounded border", themeMode === 'dark' ? "bg-white/5 border-white/5" : "bg-white border-gray-200")}>
-                         <p className="text-[9px] text-gray-500">{t.volume}</p>
-                         <p className="text-xs font-mono text-[#FA93FA]">{formatNumber(selectedFile.metadata?.volume)}</p>
-                      </div>
-                      <div className={clsx("p-2 rounded border", themeMode === 'dark' ? "bg-white/5 border-white/5" : "bg-white border-gray-200")}>
-                         <p className="text-[9px] text-gray-500">{t.area}</p>
-                         <p className="text-xs font-mono text-[#C967E8]">{formatNumber(selectedFile.metadata?.area)}</p>
-                      </div>
-                   </div>
-               ) : (
-                   <div className="text-center py-4 text-xs text-gray-500">Select a 3D Model to view analysis</div>
-               )}
-            </SidebarSection>
-
-            {/* 6. DICOM Tools */}
-            <SidebarSection title={t.dicom_tools} icon={Activity} isOpen={openSections.dicom} onToggle={() => toggleSection('dicom')} themeMode={themeMode}>
-                {selectedFile && selectedFile.type === 'DICOM' ? (
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-2 gap-2">
-                            <div className="bg-white/5 p-2 rounded text-center"><p className="text-[8px] text-gray-500">Slices</p><p className="text-xs font-mono">{selectedFile.dicomMetadata?.sliceCount || 1}</p></div>
-                            <div className="bg-white/5 p-2 rounded text-center"><p className="text-[8px] text-gray-500">Modality</p><p className="text-xs font-mono">{selectedFile.dicomMetadata?.modality}</p></div>
-                        </div>
-
-                        {selectedFile.buffers && selectedFile.buffers.length > 1 && (
-                            <div className="space-y-1">
-                                <div className="flex justify-between text-[9px] text-gray-500 uppercase font-bold"><span>Slice Navigation</span><span className="text-[#FA93FA] font-mono">{selectedFile.sliceIndex + 1} / {selectedFile.buffers.length}</span></div>
-                                <input type="range" min="0" max={selectedFile.buffers.length - 1} step="1" value={selectedFile.sliceIndex} onChange={(e) => updateFileProperty(selectedFile.id, { sliceIndex: parseInt(e.target.value) })} className="w-full h-1 bg-gray-500 rounded-lg appearance-none cursor-pointer accent-[#FA93FA]" />
-                            </div>
-                        )}
-                        <div className="space-y-1">
-                            <div className="flex justify-between text-[9px] text-gray-500 uppercase font-bold"><span>Brightness (Center)</span><span className={themeMode === 'dark' ? "text-white font-mono" : "text-black font-mono"}>{selectedFile.windowCenter}</span></div>
-                            <input type="range" min="-1000" max="2000" step="1" value={selectedFile.windowCenter} onChange={(e) => updateFileProperty(selectedFile.id, { windowCenter: parseInt(e.target.value) })} className="w-full h-1 bg-gray-500 rounded-lg appearance-none cursor-pointer accent-[#FA93FA]" />
-                        </div>
-                        <div className="space-y-1">
-                            <div className="flex justify-between text-[9px] text-gray-500 uppercase font-bold"><span>Contrast (Width)</span><span className={themeMode === 'dark' ? "text-white font-mono" : "text-black font-mono"}>{selectedFile.windowWidth}</span></div>
-                            <input type="range" min="1" max="3000" step="1" value={selectedFile.windowWidth} onChange={(e) => updateFileProperty(selectedFile.id, { windowWidth: parseInt(e.target.value) })} className="w-full h-1 bg-gray-500 rounded-lg appearance-none cursor-pointer accent-[#FA93FA]" />
-                        </div>
-                    </div>
-                ) : (
-                    <div className="text-center py-4 text-xs text-gray-500">Select a DICOM file to view tools</div>
-                )}
-            </SidebarSection>
-
-            {/* 7. AI Assistant */}
-            <SidebarSection title={t.ai_assistant} icon={Sparkles} isOpen={openSections.ai} onToggle={() => toggleSection('ai')} themeMode={themeMode}>
-               <div className="space-y-2">
-                  <textarea className={clsx("w-full h-24 p-3 rounded-xl text-xs resize-none focus:outline-none focus:ring-1 focus:ring-[#FA93FA]", themeMode === 'dark' ? "bg-black/40 border border-white/10 text-white placeholder-gray-600" : "bg-white border border-gray-200 text-black placeholder-gray-400")} placeholder={t.ai_prompt_placeholder} value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} />
-                  <div className="flex gap-2">
-                     <button onClick={handleAiCommand} disabled={isAiProcessing} className={clsx("flex-1 py-2 rounded-lg text-xs font-bold text-black transition-all", isAiProcessing ? "bg-gray-500" : THEME.gradient)}>{isAiProcessing ? t.processing : "Send Command"}</button>
-                     <button onClick={triggerAnalysis} disabled={isAiProcessing} className={clsx("px-3 py-2 rounded-lg text-xs font-bold border transition-colors", themeMode === 'dark' ? "border-white/20 hover:bg-white/10" : "border-gray-300 hover:bg-gray-100 text-black")} title={t.analyze_scene}><Eye size={16} /></button>
-                  </div>
-                  {aiResponse && (<div className={clsx("p-3 rounded-lg text-xs leading-relaxed border", themeMode === 'dark' ? "bg-white/5 border-white/10 text-gray-300" : "bg-white border-gray-200 text-gray-700")}><strong className="block mb-1 text-[#FA93FA]">Gemini:</strong>{aiResponse}</div>)}
-               </div>
-            </SidebarSection>
-
-            {/* 8. Settings */}
-            <SidebarSection title={t.settings} icon={Settings} isOpen={openSections.settings} onToggle={() => toggleSection('settings')} themeMode={themeMode}>
-               <div className="space-y-4">
-                  <div className={clsx("p-3 rounded-xl border flex items-center justify-between", themeMode === 'dark' ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
-                     <div className="flex items-center gap-2">{themeMode === 'dark' ? <Moon size={16} className="text-[#FA93FA]" /> : <Sun size={16} className="text-orange-500" />}<span className={clsx("text-xs font-medium", themeMode === 'dark' ? "text-white" : "text-black")}>{themeMode === 'dark' ? t.dark_mode : t.light_mode}</span></div>
-                     <button onClick={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')} className={clsx("w-10 h-5 rounded-full relative transition-colors", themeMode === 'dark' ? "bg-[#FA93FA]/50" : "bg-gray-300")}><div className={clsx("absolute top-1 w-3 h-3 rounded-full bg-white transition-all shadow-sm", themeMode === 'dark' ? "left-6" : "left-1")} /></button>
-                  </div>
-                  <div className={clsx("p-3 rounded-xl border space-y-2", themeMode === 'dark' ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
-                     <div className="flex items-center gap-2 text-xs font-medium text-gray-500 mb-2"><Languages size={14} /> {t.language}</div>
-                     <div className="grid grid-cols-3 gap-2">{(['en', 'es', 'fr', 'it', 'pt', 'ru'] as Language[]).map(lang => (<button key={lang} onClick={() => setLanguage(lang)} className={clsx("py-1.5 rounded-md text-[10px] font-bold uppercase border transition-all", language === lang ? "bg-[#FA93FA] border-[#FA93FA] text-black" : themeMode === 'dark' ? "bg-black/20 border-white/10 text-gray-400 hover:text-white" : "bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200")}>{lang}</button>))}</div>
-                  </div>
-                  <div className={clsx("p-3 rounded-xl border", themeMode === 'dark' ? "bg-white/5 border-white/10" : "bg-white border-gray-200")}>
-                     <div className="flex items-center justify-between mb-2"><div className="flex items-center gap-2 text-gray-500"><Magnet size={14} /><span className="text-xs font-medium">{t.snap}</span></div><span className="text-[10px] text-[#FA93FA]">{snapValue ? 'ON' : 'OFF'}</span></div>
-                     <div className="flex items-center gap-2"><input type="range" min="0" max="5" step="0.5" value={snapValue || 0} onChange={(e) => setSnapValue(parseFloat(e.target.value) || null)} className="w-full h-1 bg-gray-500 rounded-lg appearance-none cursor-pointer accent-[#FA93FA]" /><span className={clsx("text-[10px] w-8 text-right font-mono", themeMode === 'dark' ? "text-white" : "text-black")}>{snapValue || 0}</span></div>
-                  </div>
-               </div>
-            </SidebarSection>
-            
-         </div>
+      {/* 3D Navigation Controls */}
+      <div className={clsx("absolute bottom-36 left-6 z-40 flex flex-col items-center gap-3 p-3 rounded-3xl backdrop-blur-xl border shadow-2xl transition-all duration-300", themeMode === 'dark' ? "bg-black/40 border-white/10" : "bg-white/40 border-black/10")}>
+        <div className="flex flex-col gap-1">
+            <button onClick={() => handleZoom(-0.2)} className={clsx("w-10 h-10 rounded-xl flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Zoom In">
+            <ZoomIn size={20} />
+            </button>
+            <button onClick={() => handleZoom(0.2)} className={clsx("w-10 h-10 rounded-xl flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Zoom Out">
+            <ZoomOut size={20} />
+            </button>
+        </div>
+        
+        <div className={clsx("w-full h-px", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} />
+        
+        <div className="grid grid-cols-3 gap-1">
+            <div />
+            <button onClick={() => handlePan(0, 1)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Up"><ArrowUp size={16} /></button>
+            <div />
+            <button onClick={() => handlePan(-1, 0)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Left"><ArrowLeft size={16} /></button>
+            <button onClick={resetView} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-[#FA93FA] hover:bg-white/20" : "text-[#FA93FA] hover:bg-black/10")} title="Reset View"><Crosshair size={16} /></button>
+            <button onClick={() => handlePan(1, 0)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Right"><ArrowRight size={16} /></button>
+            <div />
+            <button onClick={() => handlePan(0, -1)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Down"><ArrowDown size={16} /></button>
+            <div />
+        </div>
       </div>
+
+      <div className="absolute bottom-6 left-0 right-0 z-50 pointer-events-none flex justify-center">
+        <Dock items={dockItems} />
+      </div>
+
     </div>
   );
 };

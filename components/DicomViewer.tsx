@@ -10,9 +10,10 @@ interface DicomViewerProps {
   onMiddleClick?: (point: THREE.Vector3) => void;
   onMetadataLoaded?: (id: string, metadata: DicomMetadata) => void;
   onClick?: (point: THREE.Vector3, event: MouseEvent) => void;
+  cropPlanes?: THREE.Plane[];
 }
 
-export const DicomViewer = forwardRef<THREE.Mesh, DicomViewerProps>(({ file, visible, onMiddleClick, onMetadataLoaded, onClick }, ref) => {
+export const DicomViewer = forwardRef<THREE.Mesh, DicomViewerProps>(({ file, visible, onMiddleClick, onMetadataLoaded, onClick, cropPlanes = [] }, ref) => {
   const [texture, setTexture] = useState<THREE.DataTexture | null>(null);
   const [parsedSeries, setParsedSeries] = useState<any[]>([]);
   const meshRef = useRef<THREE.Mesh>(null);
@@ -144,7 +145,7 @@ export const DicomViewer = forwardRef<THREE.Mesh, DicomViewerProps>(({ file, vis
       }}
     >
       <planeGeometry args={[width, height]} />
-      <meshBasicMaterial map={texture} side={THREE.DoubleSide} />
+      <meshBasicMaterial map={texture} side={THREE.DoubleSide} clippingPlanes={cropPlanes} clipIntersection={false} />
       {/* Selection outline */}
       <lineSegments>
         <edgesGeometry args={[new THREE.PlaneGeometry(width, height)]} />

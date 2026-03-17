@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Command, Shift, MousePointer2 } from 'lucide-react';
+import { X, Command, MousePointer2 } from 'lucide-react';
 import clsx from 'clsx';
 import { ThemeMode } from '../types';
 
@@ -47,7 +47,7 @@ export const ShortcutsPanel: React.FC<ShortcutsPanelProps> = ({ isOpen, onClose,
             {/* Header */}
             <div className={clsx("px-6 py-4 flex justify-between items-center", headerClass)}>
               <h2 className="text-xl font-bold tracking-wide">Hotkeys / Reference</h2>
-              <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full transition-colors"><X size={20} /></button>
+              <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full transition-colors" title="Close"><X size={20} /></button>
             </div>
 
             <div className="flex-1 p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-6 bg-[#2d2833] text-gray-200">

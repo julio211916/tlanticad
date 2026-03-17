@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { THEME } from '../types';
 import { ChevronRight, Box } from 'lucide-react';
+import { LiquidMetalButton } from './ui/liquid-metal-button';
 
 interface Props {
   onEnter: () => void;
@@ -27,9 +28,9 @@ export const LandingPage: React.FC<Props> = ({ onEnter }) => {
           <motion.div 
             animate={{ rotate: 360 }}
             transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-            className={`p-4 rounded-2xl ${THEME.glass} border-white/20`}
+            className={`p-5 rounded-3xl ${THEME.glassDark} border-white/20`}
           >
-            <Box className="w-12 h-12 text-pink-400" />
+            <Box className="w-14 h-14 text-pink-400" />
           </motion.div>
         </div>
 
@@ -42,17 +43,9 @@ export const LandingPage: React.FC<Props> = ({ onEnter }) => {
           Real algebraic tools. No installation required.
         </p>
 
-        <motion.button
-          onClick={onEnter}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
-          className={`group relative px-8 py-4 text-lg font-semibold text-white rounded-full overflow-hidden ${THEME.gradient} shadow-[0_0_40px_rgba(250,147,250,0.3)]`}
-        >
-          <span className="relative z-10 flex items-center gap-2">
-            Launch Workspace <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-          </span>
-          <div className="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300" />
-        </motion.button>
+        <div className="flex justify-center">
+          <LiquidMetalButton label="Launch Workspace" onClick={onEnter} />
+        </div>
       </motion.div>
 
       {/* Footer Features */}
