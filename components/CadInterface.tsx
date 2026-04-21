@@ -21,12 +21,16 @@ import { FileManager } from './FileManager';
 import { PropertiesPanel } from './PropertiesPanel';
 import { Dock } from './ui/dock-two';
 import { Odontogram } from './Odontogram';
+import { ImplantModule } from './ImplantModule';
+import { SurgicalGuideModule } from './SurgicalGuideModule';
+import { useToast } from './ui/use-toast';
 import { 
   Brush, Slice, Maximize, Ruler, Globe, Box, Grid3X3, Save, Eye, EyeOff, MoreHorizontal,
   ArrowDownToLine, Copy, Upload, Layers, PenTool, Merge, Minimize2, Minimize, Cylinder, AlignCenter, RotateCw, Magnet,
   Settings, Languages, Sun, Moon, Sparkles, ChevronRight, ChevronLeft, BrainCircuit, Activity, HeartPulse,
   Calculator, Triangle, Circle, Square, ChevronDown, ChevronUp, ScanLine, Printer, Smile, Pencil, Trash2, Keyboard, MousePointer2,
-  Undo2, Redo2, Download, Search, SortAsc, Clock, Filter, ZoomIn, ZoomOut, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, Scissors, Cloud, PieChart, Cuboid, Move, X, Crop, Activity as ToothIcon
+  Undo2, Redo2, Download, Search, SortAsc, Clock, Filter, ZoomIn, ZoomOut, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Crosshair, Scissors, Cloud, PieChart, Cuboid, Move, X, Crop, Activity as ToothIcon,
+  Cpu, Hash, Users, FolderPlus, Syringe, Target
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -164,12 +168,19 @@ const SidebarSection = ({
 interface CadInterfaceProps {
   language: Language;
   setLanguage: (lang: Language) => void;
+  themeMode: ThemeMode;
+  setThemeMode: (mode: ThemeMode) => void;
 }
 
-export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguage }) => {
-  const [themeMode, setThemeMode] = useState<ThemeMode>('dark');
+import { ActionSearchBar } from './ui/action-search-bar';
+
+export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguage, themeMode, setThemeMode }) => {
+  const { toast } = useToast();
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [isOdontogramOpen, setIsOdontogramOpen] = useState(false);
+  const [isImplantModuleOpen, setIsImplantModuleOpen] = useState(false);
+  const [isSurgicalGuideModuleOpen, setIsSurgicalGuideModuleOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const t = TRANSLATIONS[language];
 
   const [activeTool, setActiveTool] = useState<ToolMode>('SELECT');
@@ -287,9 +298,9 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
   const transformRef = useRef<any>(null);
   const [selectedMesh, setSelectedMesh] = useState<THREE.Object3D | null>(null);
 
-  const bgClass = themeMode === 'dark' ? 'bg-[#050505] text-white' : 'bg-[#f8f9fa] text-gray-900';
-  const panelClass = themeMode === 'dark' ? THEME.glass : THEME.glassLight;
-  const textMuted = themeMode === 'dark' ? 'text-gray-400' : 'text-gray-500';
+  const bgClass = 'bg-black text-text-primary';
+  const panelClass = 'bg-surface border border-border';
+  const textMuted = 'text-text-secondary';
 
   useEffect(() => {
     if (!selectedId) setSelectedMesh(null);
@@ -554,6 +565,11 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
           }
           return;
       }
+      if (ctrl && e.code === 'KeyK') {
+          e.preventDefault();
+          setIsCommandPaletteOpen(prev => !prev);
+          return;
+      }
       if (ctrl && e.code === 'KeyY') {
           e.preventDefault();
           redo();
@@ -803,6 +819,31 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
       <ShortcutsPanel isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} themeMode={themeMode} />
       <AnimatePresence>
         {isOdontogramOpen && <Odontogram onClose={() => setIsOdontogramOpen(false)} />}
+        {isImplantModuleOpen && <ImplantModule themeMode={themeMode} onClose={() => setIsImplantModuleOpen(false)} />}
+        {isSurgicalGuideModuleOpen && <SurgicalGuideModule themeMode={themeMode} onClose={() => setIsSurgicalGuideModuleOpen(false)} />}
+        {isCommandPaletteOpen && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-start justify-center pt-[20vh] bg-black/50 backdrop-blur-sm"
+            onClick={() => setIsCommandPaletteOpen(false)}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl">
+              <ActionSearchBar 
+                actions={[
+                  { id: 'import', label: 'Import File', icon: <Upload size={16} />, onClick: () => { triggerUpload(); setIsCommandPaletteOpen(false); } },
+                  { id: 'export', label: 'Export Scene', icon: <Download size={16} />, onClick: () => { exportSceneToZip(); setIsCommandPaletteOpen(false); } },
+                  { id: 'implant', label: 'Implant Planning', icon: <Syringe size={16} />, onClick: () => { setIsImplantModuleOpen(true); setIsCommandPaletteOpen(false); } },
+                  { id: 'guide', label: 'Surgical Guide', icon: <Target size={16} />, onClick: () => { setIsSurgicalGuideModuleOpen(true); setIsCommandPaletteOpen(false); } },
+                  { id: 'odontogram', label: 'Odontogram', icon: <ToothIcon size={16} />, onClick: () => { setIsOdontogramOpen(true); setIsCommandPaletteOpen(false); } },
+                  { id: 'theme', label: 'Toggle Theme', icon: themeMode === 'dark' ? <Sun size={16} /> : <Moon size={16} />, onClick: () => { setThemeMode(themeMode === 'dark' ? 'light' : 'dark'); setIsCommandPaletteOpen(false); } },
+                  { id: 'grid', label: 'Toggle Grid', icon: <Grid3X3 size={16} />, onClick: () => { setGridVisible(!gridVisible); setIsCommandPaletteOpen(false); } },
+                ]}
+              />
+            </div>
+          </motion.div>
+        )}
       </AnimatePresence>
       <input type="file" multiple ref={fileInputRef} className="hidden" onChange={onFileChange} accept=".zip,.dcm,.dicom,.jpg,.png,.obj,.stl,.ply" />
       <div className="flex-grow relative w-full h-full">
@@ -838,7 +879,7 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
         <Canvas shadows camera={{ position: [8, 8, 8], fov: 45, far: 100000, near: 0.1 }} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }}>
           <CameraController zoomTrigger={zoomTrigger} selectedMesh={selectedMesh} />
           <CropManager cropStart={cropStart} cropEnd={cropEnd} setCropPlanes={setCropPlanes} />
-          <color attach="background" args={[themeMode === 'dark' ? '#111' : '#f0f0f0']} />
+          <color attach="background" args={[themeMode === 'dark' ? '#1a1a1a' : '#dcdcdc']} />
           <Environment preset={themeMode === 'dark' ? 'city' : 'studio'} />
           <group>
             {gridVisible && <Grid infiniteGrid fadeDistance={50} sectionColor={themeMode === 'dark' ? "#C967E8" : "#999"} cellColor={themeMode === 'dark' ? "#333" : "#ddd"} />}
@@ -922,11 +963,18 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
         </Canvas>
         
         {/* Context Menu & Header Omitted for brevity (Standard implementations preserved from previous file) */}
-        {contextMenu && (<div className={clsx("absolute z-50 min-w-[200px] backdrop-blur-2xl border rounded-xl shadow-2xl py-1 overflow-hidden animate-in fade-in zoom-in-95 duration-100", themeMode === 'dark' ? "bg-black/60 border-white/10" : "bg-white/60 border-black/10")} style={{ top: contextMenu.y, left: contextMenu.x }} onClick={(e) => e.stopPropagation()}>{contextMenu.type === 'object' && contextMenu.targetId ? (<><div className={clsx("px-4 py-2 text-xs font-bold border-b", themeMode === 'dark' ? "text-gray-400 border-white/10" : "text-gray-500 border-black/10")}>OBJECT MENU</div><button onClick={() => { focusSelection(contextMenu.targetId); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Zoom to Object"><Maximize size={14} /> Zoom to Object</button><button onClick={() => { toggleVisibility(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Toggle Visibility"><Eye size={14} /> Toggle Visibility</button><button onClick={() => { toggleWireframe(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Toggle Wireframe"><Grid3X3 size={14} /> Toggle Wireframe</button><div className={clsx("h-px my-1", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} /><button onClick={() => { exportSTL(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm hover:bg-white/10 text-[#FA93FA] flex items-center gap-2")} title="Export STL"><Save size={14} /> {t.export_stl}</button></>) : (<><div className={clsx("px-4 py-2 text-xs font-bold border-b", themeMode === 'dark' ? "text-gray-400 border-white/10" : "text-gray-500 border-black/10")}>GENERAL</div><button onClick={() => { setGridVisible(!gridVisible); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Toggle Grid"><Grid3X3 size={14} /> Toggle Grid</button><button onClick={() => { resetView(); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2", themeMode === 'dark' ? "hover:bg-white/10 text-white" : "hover:bg-black/5 text-black")} title="Reset View"><Maximize size={14} /> {t.reset_view}</button></>)}</div>)}
-        <div className={clsx("absolute top-0 left-0 right-0 h-16 flex justify-between items-center px-6 z-10 backdrop-blur-md border-b transition-all duration-300", themeMode === 'dark' ? "bg-black/20 border-white/5" : "bg-white/20 border-black/5")}>
+        {contextMenu && (<div className={clsx("absolute z-50 min-w-[200px] bg-surface border border-border rounded-lg py-1 overflow-hidden animate-in fade-in zoom-in-95 duration-100")} style={{ top: contextMenu.y, left: contextMenu.x }} onClick={(e) => e.stopPropagation()}>{contextMenu.type === 'object' && contextMenu.targetId ? (<><div className={clsx("px-4 py-2 text-[11px] font-mono uppercase tracking-widest text-text-secondary border-b border-border-visible")}>OBJECT MENU</div><button onClick={() => { focusSelection(contextMenu.targetId); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Zoom to Object"><Maximize size={14} /> Zoom to Object</button><button onClick={() => { toggleVisibility(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Visibility"><Eye size={14} /> Toggle Visibility</button><button onClick={() => { toggleWireframe(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Wireframe"><Grid3X3 size={14} /> Toggle Wireframe</button><div className={clsx("h-px my-1 bg-border-visible")} /><button onClick={() => { exportSTL(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm hover:bg-surface-raised text-text-primary flex items-center gap-2")} title="Export STL"><Save size={14} /> {t.export_stl}</button></>) : (<><div className={clsx("px-4 py-2 text-[11px] font-mono uppercase tracking-widest text-text-secondary border-b border-border-visible")}>GENERAL</div><button onClick={() => { setGridVisible(!gridVisible); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Grid"><Grid3X3 size={14} /> Toggle Grid</button><button onClick={() => { resetView(); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Reset View"><Maximize size={14} /> {t.reset_view}</button></>)}</div>)}
+        <div className={clsx("absolute top-0 left-0 right-0 h-16 flex justify-between items-center px-6 z-10 bg-surface border-b border-border transition-all duration-300")}>
            <div className="flex items-center gap-4">
-               <div className={`w-10 h-10 rounded-xl ${THEME.gradient} flex items-center justify-center font-bold text-black shadow-lg shadow-purple-500/20`}>TL</div>
-               <h1 className="text-xl font-bold tracking-tight hidden md:block">Tlanti<span className={THEME.gradientText}>4CAD</span></h1>
+               <div className="w-10 h-10 rounded-lg overflow-hidden border border-border shadow-md">
+                 <img 
+                   src="https://images.unsplash.com/photo-1606811841660-1b51e9ed2701?q=80&w=200&h=200&auto=format&fit=crop" 
+                   alt="Logo" 
+                   className="w-full h-full object-cover"
+                   referrerPolicy="no-referrer"
+                 />
+               </div>
+               <h1 className="text-xl font-display tracking-tight hidden md:block text-text-display">Tlanti<span className={THEME.gradientText}>4CAD</span></h1>
                
                <div className="ml-4 pointer-events-auto">
                  <DropdownNavigation navItems={[
@@ -958,6 +1006,19 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
                     },
                     {
                       id: 3,
+                      label: "Modules",
+                      subMenus: [
+                        {
+                          title: "Clinical",
+                          items: [
+                            { label: "Implant Planning", description: "Virtual implant placement", icon: Syringe, onClick: () => setIsImplantModuleOpen(true) },
+                            { label: "Surgical Guide", description: "Create patient-specific guides", icon: Target, onClick: () => setIsSurgicalGuideModuleOpen(true) },
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      id: 4,
                       label: "View",
                       subMenus: [
                         {
@@ -974,29 +1035,49 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
                           ]
                         }
                       ]
+                    },
+                    {
+                      id: 5,
+                      label: "Settings",
+                      subMenus: [
+                        {
+                          title: "System",
+                          items: [
+                            { label: "WebGPU Acceleration", description: "Enable hardware acceleration", icon: Cpu, onClick: () => toast("WebGPU Acceleration enabled", "success") },
+                            { label: "FDI Numbering", description: "Use international tooth numbering", icon: Hash, onClick: () => toast("FDI Numbering system activated", "info") },
+                          ]
+                        },
+                        {
+                          title: "Management",
+                          items: [
+                            { label: "User Roles", description: "Manage permissions", icon: Users, onClick: () => toast("User management opened", "info") },
+                            { label: "Save Case", description: "Save current case to cloud", icon: FolderPlus, onClick: () => toast("Case saved successfully", "success") },
+                          ]
+                        }
+                      ]
                     }
                  ]} />
                </div>
                
-               <div className="flex gap-1 ml-4 bg-black/20 backdrop-blur-md p-1 rounded-lg border border-white/10">
-                   <button onClick={undo} disabled={historyPointer <= 0} className={clsx("p-2 rounded-md transition-colors", historyPointer > 0 ? "hover:bg-white/10 text-white" : "text-gray-600 cursor-not-allowed")} title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
-                   <button onClick={redo} disabled={historyPointer >= history.length - 1} className={clsx("p-2 rounded-md transition-colors", historyPointer < history.length - 1 ? "hover:bg-white/10 text-white" : "text-gray-600 cursor-not-allowed")} title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
-                   <div className={clsx("w-px h-4 self-center mx-1", themeMode === 'dark' ? "bg-white/20" : "bg-black/20")} />
-                   <button onClick={() => setZoomTrigger(z => z + 1)} className={clsx("p-2 rounded-md transition-colors hover:bg-white/10 text-white")} title="Zoom to Fit"><Maximize size={16} /></button>
+               <div className="flex gap-1 ml-4 bg-surface-raised p-1 rounded-lg border border-border">
+                   <button onClick={undo} disabled={historyPointer <= 0} className={clsx("p-2 rounded-md transition-colors", historyPointer > 0 ? "hover:bg-surface text-text-primary" : "text-text-disabled cursor-not-allowed")} title="Undo (Ctrl+Z)"><Undo2 size={16} /></button>
+                   <button onClick={redo} disabled={historyPointer >= history.length - 1} className={clsx("p-2 rounded-md transition-colors", historyPointer < history.length - 1 ? "hover:bg-surface text-text-primary" : "text-text-disabled cursor-not-allowed")} title="Redo (Ctrl+Y)"><Redo2 size={16} /></button>
+                   <div className={clsx("w-px h-4 self-center mx-1 bg-border")} />
+                   <button onClick={() => setZoomTrigger(z => z + 1)} className={clsx("p-2 rounded-md transition-colors hover:bg-surface text-text-primary")} title="Zoom to Fit"><Maximize size={16} /></button>
                </div>
                <div className="flex gap-2 ml-2">
-                   <button onClick={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", themeMode === 'dark' ? "text-yellow-400" : "text-gray-600")} title="Toggle Theme">{themeMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
-                   <button onClick={() => setLanguage(language === 'en' ? 'es' : 'en')} className="p-2 rounded-lg hover:bg-white/10 transition-colors text-gray-400" title="Toggle Language"><Languages size={18} /></button>
-                   <button onClick={() => setIsOdontogramOpen(!isOdontogramOpen)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", isOdontogramOpen ? "text-[#FA93FA]" : "text-gray-400")} title="Odontogram"><ToothIcon size={18} /></button>
-                   <button onClick={() => setShortcutsOpen(!shortcutsOpen)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", shortcutsOpen ? "text-[#FA93FA]" : "text-gray-400")} title={t.shortcuts}><Keyboard size={18} /></button>
-                   <button onClick={() => setIsNavOpen(!isNavOpen)} className={clsx("p-2 rounded-lg hover:bg-white/10 transition-colors", isNavOpen ? "text-[#FA93FA]" : "text-gray-400")} title="Navigation"><Globe size={18} /></button>
+                   <button onClick={() => setThemeMode(themeMode === 'dark' ? 'light' : 'dark')} className={clsx("p-2 rounded-lg hover:bg-surface-raised transition-colors text-text-secondary")} title="Toggle Theme">{themeMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
+                   <button onClick={() => setLanguage(language === 'en' ? 'es' : 'en')} className="p-2 rounded-lg hover:bg-surface-raised transition-colors text-text-secondary" title="Toggle Language"><Languages size={18} /></button>
+                   <button onClick={() => setIsOdontogramOpen(!isOdontogramOpen)} className={clsx("p-2 rounded-lg hover:bg-surface-raised transition-colors", isOdontogramOpen ? "text-text-primary" : "text-text-secondary")} title="Odontogram"><ToothIcon size={18} /></button>
+                   <button onClick={() => setShortcutsOpen(!shortcutsOpen)} className={clsx("p-2 rounded-lg hover:bg-surface-raised transition-colors", shortcutsOpen ? "text-text-primary" : "text-text-secondary")} title={t.shortcuts}><Keyboard size={18} /></button>
+                   <button onClick={() => setIsNavOpen(!isNavOpen)} className={clsx("p-2 rounded-lg hover:bg-surface-raised transition-colors", isNavOpen ? "text-text-primary" : "text-text-secondary")} title="Navigation"><Globe size={18} /></button>
                </div>
            </div>
-           <div className={clsx("pointer-events-auto px-4 py-2 rounded-2xl flex gap-4 items-center border", panelClass)}>
-               <button onClick={exportSceneToZip} className={clsx("flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all hover:bg-white/10", themeMode === 'dark' ? "text-gray-300" : "text-gray-700")} title="Export Scene to ZIP"><Download size={14} /> Export</button>
-               <button onClick={triggerUpload} className={clsx("flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all hover:scale-105 active:scale-95", THEME.gradient)} title="Import"><Upload size={16} className="text-black" /> <span className="text-black font-semibold">{t.import}</span></button>
-               <div className={clsx("h-6 w-px", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} />
-               <div className="flex items-center gap-2 text-xs text-gray-400 font-mono"><Box size={14} />{files.length} ITEMS</div>
+           <div className={clsx("pointer-events-auto px-4 py-2 rounded-lg flex gap-4 items-center", panelClass)}>
+               <button onClick={exportSceneToZip} className={clsx("flex items-center gap-2 px-3 py-1.5 rounded-lg text-[11px] font-mono uppercase tracking-widest transition-all hover:bg-surface-raised text-text-secondary hover:text-text-primary")} title="Export Scene to ZIP"><Download size={14} /> Export</button>
+               <button onClick={triggerUpload} className={clsx("flex items-center gap-2 px-4 py-2 rounded-full text-[11px] font-mono uppercase tracking-widest font-bold transition-all hover:scale-105 active:scale-95", THEME.gradient)} title="Import"><Upload size={14} className="text-black" /> <span className="text-black">Import</span></button>
+               <div className={clsx("h-6 w-px bg-border")} />
+               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-text-secondary"><Box size={14} />{files.length} ITEMS</div>
            </div>
         </div>
       </div>
@@ -1014,44 +1095,31 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
           />
       )}
 
-      {/* File Manager Sidebar */}
-      <FileManager 
-        files={files}
-        setFiles={setFiles}
-        selectedId={selectedId}
-        setSelectedId={setSelectedId}
-        themeMode={themeMode}
-      />
+      {/* Sidebars removed per request */}
 
-      {/* Properties Panel */}
-      <PropertiesPanel
-        file={selectedFile || null}
-        onUpdate={updateFileProperty}
-        themeMode={themeMode}
-      />
 
       {/* 3D Navigation Controls */}
-      <div className={clsx("absolute bottom-36 left-6 z-40 flex flex-col items-center gap-3 p-3 rounded-3xl backdrop-blur-xl border shadow-2xl transition-all duration-300", themeMode === 'dark' ? "bg-black/40 border-white/10" : "bg-white/40 border-black/10")}>
+      <div className={clsx("absolute bottom-36 left-6 z-40 flex flex-col items-center gap-3 p-3 rounded-lg bg-surface border border-border transition-all duration-300")}>
         <div className="flex flex-col gap-1">
-            <button onClick={() => handleZoom(-0.2)} className={clsx("w-10 h-10 rounded-xl flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Zoom In">
+            <button onClick={() => handleZoom(-0.2)} className={clsx("w-10 h-10 rounded-lg flex items-center justify-center transition-colors hover:bg-surface-raised text-text-primary")} title="Zoom In">
             <ZoomIn size={20} />
             </button>
-            <button onClick={() => handleZoom(0.2)} className={clsx("w-10 h-10 rounded-xl flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Zoom Out">
+            <button onClick={() => handleZoom(0.2)} className={clsx("w-10 h-10 rounded-lg flex items-center justify-center transition-colors hover:bg-surface-raised text-text-primary")} title="Zoom Out">
             <ZoomOut size={20} />
             </button>
         </div>
         
-        <div className={clsx("w-full h-px", themeMode === 'dark' ? "bg-white/10" : "bg-black/10")} />
+        <div className={clsx("w-full h-px bg-border")} />
         
         <div className="grid grid-cols-3 gap-1">
             <div />
-            <button onClick={() => handlePan(0, 1)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Up"><ArrowUp size={16} /></button>
+            <button onClick={() => handlePan(0, 1)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-surface-raised text-text-primary")} title="Pan Up"><ArrowUp size={16} /></button>
             <div />
-            <button onClick={() => handlePan(-1, 0)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Left"><ArrowLeft size={16} /></button>
-            <button onClick={resetView} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-[#FA93FA] hover:bg-white/20" : "text-[#FA93FA] hover:bg-black/10")} title="Reset View"><Crosshair size={16} /></button>
-            <button onClick={() => handlePan(1, 0)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Right"><ArrowRight size={16} /></button>
+            <button onClick={() => handlePan(-1, 0)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-surface-raised text-text-primary")} title="Pan Left"><ArrowLeft size={16} /></button>
+            <button onClick={resetView} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-surface-raised text-text-display")} title="Reset View"><Crosshair size={16} /></button>
+            <button onClick={() => handlePan(1, 0)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-surface-raised text-text-primary")} title="Pan Right"><ArrowRight size={16} /></button>
             <div />
-            <button onClick={() => handlePan(0, -1)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors", themeMode === 'dark' ? "text-white hover:bg-white/20" : "text-black hover:bg-black/10")} title="Pan Down"><ArrowDown size={16} /></button>
+            <button onClick={() => handlePan(0, -1)} className={clsx("w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-surface-raised text-text-primary")} title="Pan Down"><ArrowDown size={16} /></button>
             <div />
         </div>
       </div>

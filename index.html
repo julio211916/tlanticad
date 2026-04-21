@@ -5,19 +5,98 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Tlanti4CAD</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-      body {
-        font-family: 'Inter', sans-serif;
-        background-color: #050505;
-        color: white;
-        overflow: hidden;
-        background-image: 
-          radial-gradient(circle at 10% 20%, rgba(250, 147, 250, 0.05) 0%, transparent 40%),
-          radial-gradient(circle at 90% 80%, rgba(152, 58, 214, 0.05) 0%, transparent 40%);
-        background-attachment: fixed;
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400..700&family=Space+Grotesk:wght@300;400;500;700&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              black: 'var(--black)',
+              surface: 'var(--surface)',
+              'surface-raised': 'var(--surface-raised)',
+              border: 'var(--border)',
+              'border-visible': 'var(--border-visible)',
+              'text-disabled': 'var(--text-disabled)',
+              'text-secondary': 'var(--text-secondary)',
+              'text-primary': 'var(--text-primary)',
+              'text-display': 'var(--text-display)',
+              accent: 'var(--accent)',
+              'accent-subtle': 'var(--accent-subtle)',
+              success: 'var(--success)',
+              warning: 'var(--warning)',
+              interactive: 'var(--interactive)',
+            },
+            fontFamily: {
+              display: ['Doto', 'Space Mono', 'monospace'],
+              sans: ['Space Grotesk', 'DM Sans', 'system-ui', 'sans-serif'],
+              mono: ['Space Mono', 'JetBrains Mono', 'SF Mono', 'monospace'],
+            },
+            spacing: {
+              '2xs': 'var(--space-2xs)',
+              'xs': 'var(--space-xs)',
+              'sm': 'var(--space-sm)',
+              'md': 'var(--space-md)',
+              'lg': 'var(--space-lg)',
+              'xl': 'var(--space-xl)',
+              '2xl': 'var(--space-2xl)',
+              '3xl': 'var(--space-3xl)',
+              '4xl': 'var(--space-4xl)',
+            }
+          }
+        }
       }
-      /* Custom Scrollbar for Glassmorphism */
+    </script>
+    <style>
+      :root {
+        --black: #000000;
+        --surface: #111111;
+        --surface-raised: #1A1A1A;
+        --border: #222222;
+        --border-visible: #333333;
+        --text-disabled: #666666;
+        --text-secondary: #999999;
+        --text-primary: #E8E8E8;
+        --text-display: #FFFFFF;
+        --accent: #D71921;
+        --accent-subtle: rgba(215,25,33,0.15);
+        --success: #4A9E5C;
+        --warning: #D4A843;
+        --interactive: #5B9BF6;
+        --space-2xs: 2px;
+        --space-xs: 4px;
+        --space-sm: 8px;
+        --space-md: 16px;
+        --space-lg: 24px;
+        --space-xl: 32px;
+        --space-2xl: 48px;
+        --space-3xl: 64px;
+        --space-4xl: 96px;
+      }
+
+      .light {
+        --black: #F5F5F5;
+        --surface: #FFFFFF;
+        --surface-raised: #F0F0F0;
+        --border: #E8E8E8;
+        --border-visible: #CCCCCC;
+        --text-disabled: #999999;
+        --text-secondary: #666666;
+        --text-primary: #1A1A1A;
+        --text-display: #000000;
+        --interactive: #007AFF;
+      }
+
+      body {
+        font-family: 'Space Grotesk', sans-serif;
+        background-color: var(--black);
+        color: var(--text-primary);
+        overflow: hidden;
+      }
+      
+      /* Custom Scrollbar */
       ::-webkit-scrollbar {
         width: 6px;
       }
@@ -25,11 +104,11 @@
         background: transparent;
       }
       ::-webkit-scrollbar-thumb {
-        background: rgba(255, 255, 255, 0.2);
-        border-radius: 10px;
+        background: var(--border-visible);
+        border-radius: 999px;
       }
       ::-webkit-scrollbar-thumb:hover {
-        background: rgba(255, 255, 255, 0.4);
+        background: var(--text-disabled);
       }
     </style>
   <script type="importmap">

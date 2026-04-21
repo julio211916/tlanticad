@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FileData, THEME } from '../types';
-import { Eye, EyeOff, Folder, File, GripVertical, ChevronRight, ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Folder, File, GripVertical, ChevronRight, ChevronDown, Plus, Trash2, Box, Archive, Image as ImageIcon, Activity } from 'lucide-react';
 import clsx from 'clsx';
 
 interface FileManagerProps {
@@ -112,6 +112,25 @@ export function FileManager({ files, setFiles, selectedId, setSelectedId, themeM
     if (selectedId && idsToDelete.includes(selectedId)) setSelectedId(null);
   };
 
+  const getFileIcon = (file: FileData) => {
+    if (file.type === 'GROUP') return <Folder size={14} className="text-text-secondary shrink-0" />;
+    
+    const name = file.name.toLowerCase();
+    if (name.endsWith('.stl') || name.endsWith('.obj') || name.endsWith('.ply')) {
+      return <Box size={14} className="text-text-display shrink-0" />;
+    }
+    if (name.endsWith('.dcm') || name.endsWith('.dicom')) {
+      return <Activity size={14} className="text-accent shrink-0" />;
+    }
+    if (name.endsWith('.zip')) {
+      return <Archive size={14} className="text-text-secondary shrink-0" />;
+    }
+    if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg')) {
+      return <ImageIcon size={14} className="text-text-secondary shrink-0" />;
+    }
+    return <File size={14} className="text-text-disabled shrink-0" />;
+  };
+
   const renderItem = (file: FileData, level: number = 0) => {
     const isGroup = file.type === 'GROUP';
     const children = files.filter(f => f.parentId === file.id);
@@ -127,31 +146,30 @@ export function FileManager({ files, setFiles, selectedId, setSelectedId, themeM
           onDrop={(e) => handleDrop(e, file.id)}
           onClick={() => setSelectedId(file.id)}
           className={clsx(
-            "flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-colors text-sm",
+            "flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all duration-200 text-sm font-mono",
             isSelected 
-              ? (themeMode === 'dark' ? "bg-white/20" : "bg-black/10") 
-              : (themeMode === 'dark' ? "hover:bg-white/5" : "hover:bg-black/5"),
-            isDraggedOver && "border-2 border-[#FA93FA]",
-            themeMode === 'dark' ? "text-gray-200" : "text-gray-800"
+              ? "bg-text-display text-black" 
+              : "hover:bg-surface-raised text-text-primary",
+            isDraggedOver && "border border-text-display"
           )}
           style={{ paddingLeft: `${level * 16 + 8}px` }}
         >
-          <GripVertical size={14} className="text-gray-500 cursor-grab active:cursor-grabbing shrink-0" />
+          <GripVertical size={14} className={clsx("cursor-grab active:cursor-grabbing shrink-0", isSelected ? "text-black opacity-70" : "text-text-disabled")} />
           
           {isGroup && (
-            <button onClick={(e) => { e.stopPropagation(); toggleExpand(file.id); }} className={clsx("p-0.5 rounded shrink-0", themeMode === 'dark' ? "hover:bg-white/10" : "hover:bg-black/10")}>
+            <button onClick={(e) => { e.stopPropagation(); toggleExpand(file.id); }} className={clsx("p-0.5 rounded shrink-0", isSelected ? "hover:bg-black/10" : "hover:bg-surface-raised")}>
               {file.isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
           )}
 
-          {isGroup ? <Folder size={14} className="text-yellow-500 shrink-0" /> : <File size={14} className="text-blue-400 shrink-0" />}
+          {getFileIcon(file)}
           
           <span className="flex-1 truncate">{file.name}</span>
           
-          <button onClick={(e) => { e.stopPropagation(); toggleVisibility(file.id); }} className={clsx("p-1 rounded shrink-0", themeMode === 'dark' ? "text-gray-400 hover:text-white hover:bg-white/10" : "text-gray-500 hover:text-black hover:bg-black/10")}>
+          <button onClick={(e) => { e.stopPropagation(); toggleVisibility(file.id); }} className={clsx("p-1 rounded shrink-0", isSelected ? "hover:bg-black/10" : "text-text-secondary hover:text-text-primary hover:bg-surface-raised")}>
             {file.visible ? <Eye size={14} /> : <EyeOff size={14} />}
           </button>
-          <button onClick={(e) => { e.stopPropagation(); deleteFile(file.id); }} className={clsx("p-1 rounded shrink-0", themeMode === 'dark' ? "text-gray-400 hover:text-red-400 hover:bg-red-500/20" : "text-gray-500 hover:text-red-500 hover:bg-red-500/10")}>
+          <button onClick={(e) => { e.stopPropagation(); deleteFile(file.id); }} className={clsx("p-1 rounded shrink-0", isSelected ? "hover:bg-red-500/20 hover:text-red-900" : "text-text-secondary hover:text-error hover:bg-error/10")}>
             <Trash2 size={14} />
           </button>
         </div>
@@ -169,30 +187,28 @@ export function FileManager({ files, setFiles, selectedId, setSelectedId, themeM
 
   return (
     <div className={clsx(
-      "absolute right-6 top-24 w-64 rounded-2xl flex flex-col overflow-hidden backdrop-blur-xl border shadow-2xl transition-all duration-300 z-40",
-      selectedId ? "bottom-[27rem]" : "bottom-24",
-      themeMode === 'dark' ? "bg-black/60 border-white/10" : "bg-white/60 border-black/10"
+      "absolute right-6 top-24 w-64 rounded-lg flex flex-col overflow-hidden bg-surface border border-border transition-all duration-300 z-40",
+      selectedId ? "bottom-[27rem]" : "bottom-24"
     )}>
       <div className={clsx(
-        "p-4 border-b flex justify-between items-center",
-        themeMode === 'dark' ? "border-white/10" : "border-black/10"
+        "p-4 border-b border-border flex justify-between items-center"
       )}>
-        <h3 className={clsx("font-semibold", themeMode === 'dark' ? "text-white" : "text-black")}>Layers</h3>
-        <button onClick={createGroup} className={clsx("p-1.5 rounded-lg transition-colors", themeMode === 'dark' ? "hover:bg-white/10 text-gray-400 hover:text-white" : "hover:bg-black/10 text-gray-500 hover:text-black")} title="New Group">
+        <h3 className={clsx("text-[11px] font-mono uppercase tracking-widest text-text-secondary")}>Layers</h3>
+        <button onClick={createGroup} className={clsx("p-1.5 rounded-lg transition-colors text-text-secondary hover:text-text-primary hover:bg-surface-raised")} title="New Group">
           <Plus size={16} />
         </button>
       </div>
       
       <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
         {rootFiles.length === 0 ? (
-          <div className="text-center p-4 text-sm text-gray-500">No files loaded</div>
+          <div className="text-center p-4 text-[11px] font-mono uppercase tracking-widest text-text-disabled">No files loaded</div>
         ) : (
           rootFiles.map(f => renderItem(f))
         )}
         
         {/* Drop zone at the bottom to move items to root */}
         <div 
-          className="h-8 mt-2 rounded-lg border-2 border-dashed border-transparent hover:border-gray-500 transition-colors"
+          className="h-8 mt-2 rounded-lg border border-dashed border-transparent hover:border-border-visible transition-colors"
           onDragOver={(e) => { e.preventDefault(); setDragOverId('root'); }}
           onDrop={(e) => {
             e.preventDefault();

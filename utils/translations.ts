@@ -12,7 +12,8 @@ type TranslationKeys =
   | 'rename' | 'delete' | 'file_manager' | 'shortcuts' | 'hotkeys_reference'
   | 'project' | 'new' | 'load' | 'save' | 'duplicate' | 'client' | 'name' | 'technician' | 'notes'
   | 'indication_materials' | 'actions' | 'design' | 'design_partials' | 'model_creator' | 'ai_design'
-  | 'manufacture' | 'share' | 'copy' | 'print' | 'patient' | 'multidie';
+  | 'manufacture' | 'share' | 'copy' | 'print' | 'patient' | 'multidie'
+  | 'dicom_viewer' | 'surgical_guide' | 'implant' | 'orthocad';
 
 export const TRANSLATIONS: Record<Language, Record<TranslationKeys, string>> = {
   en: {
@@ -78,7 +79,11 @@ export const TRANSLATIONS: Record<Language, Record<TranslationKeys, string>> = {
     copy: 'Copy',
     print: 'Print',
     patient: 'Patient',
-    multidie: 'Multi-die'
+    multidie: 'Multi-die',
+    dicom_viewer: 'DICOM Viewer',
+    surgical_guide: 'Surgical Guide',
+    implant: 'Implant',
+    orthocad: 'OrthoCAD'
   },
   es: {
     tools: 'Herramientas',
@@ -143,7 +148,11 @@ export const TRANSLATIONS: Record<Language, Record<TranslationKeys, string>> = {
     copy: 'Copiar',
     print: 'Imprimir',
     patient: 'Paciente',
-    multidie: 'Multi-die'
+    multidie: 'Multi-die',
+    dicom_viewer: 'Visor DICOM',
+    surgical_guide: 'Guía Quirúrgica',
+    implant: 'Implante',
+    orthocad: 'OrthoCAD'
   },
   fr: {
     tools: 'Outils',
@@ -208,7 +217,11 @@ export const TRANSLATIONS: Record<Language, Record<TranslationKeys, string>> = {
     copy: 'Copier',
     print: 'Imprimer',
     patient: 'Patient',
-    multidie: 'Multi-die'
+    multidie: 'Multi-die',
+    dicom_viewer: 'Visionneuse DICOM',
+    surgical_guide: 'Guide Chirurgical',
+    implant: 'Implant',
+    orthocad: 'OrthoCAD'
   },
   it: {
     tools: 'Strumenti',
@@ -273,7 +286,11 @@ export const TRANSLATIONS: Record<Language, Record<TranslationKeys, string>> = {
     copy: 'Copia',
     print: 'Stampa',
     patient: 'Paziente',
-    multidie: 'Multi-die'
+    multidie: 'Multi-die',
+    dicom_viewer: 'Visualizzatore DICOM',
+    surgical_guide: 'Guida Chirurgica',
+    implant: 'Impianto',
+    orthocad: 'OrthoCAD'
   },
   pt: {
     tools: 'Ferramentas',
@@ -338,7 +355,11 @@ export const TRANSLATIONS: Record<Language, Record<TranslationKeys, string>> = {
     copy: 'Copiar',
     print: 'Imprimir',
     patient: 'Paciente',
-    multidie: 'Multi-die'
+    multidie: 'Multi-die',
+    dicom_viewer: 'Visualizador DICOM',
+    surgical_guide: 'Guia Cirúrgico',
+    implant: 'Implante',
+    orthocad: 'OrthoCAD'
   },
   ru: {
     tools: 'Инструменты',
@@ -403,6 +424,10 @@ export const TRANSLATIONS: Record<Language, Record<TranslationKeys, string>> = {
     copy: 'Копировать',
     print: 'Печать',
     patient: 'Пациент',
-    multidie: 'Multi-die'
+    multidie: 'Multi-die',
+    dicom_viewer: 'DICOM Просмотрщик',
+    surgical_guide: 'Хирургический шаблон',
+    implant: 'Имплантат',
+    orthocad: 'OrthoCAD'
   }
 };

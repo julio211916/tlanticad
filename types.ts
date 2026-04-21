@@ -61,13 +61,13 @@ export interface ViewportState {
 }
 
 export const THEME = {
-  gradient: "bg-gradient-to-r from-[#FA93FA] via-[#C967E8] to-[#983AD6]",
-  gradientText: "bg-clip-text text-transparent bg-gradient-to-r from-[#FA93FA] via-[#C967E8] to-[#983AD6]",
-  glass: "backdrop-blur-xl bg-black/40 border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.37)]",
-  glassLight: "backdrop-blur-xl bg-white/60 border border-black/10 shadow-[0_8px_32px_rgba(0,0,0,0.1)]",
-  glassDark: "backdrop-blur-2xl bg-black/60 border border-white/5 shadow-[0_8px_32px_rgba(0,0,0,0.5)]",
-  glassHover: "hover:bg-white/10 transition-all duration-300",
-  glassBorder: "border border-white/10",
-  glassCard: "backdrop-blur-md bg-white/5 border border-white/10 rounded-2xl shadow-xl",
-  glassInput: "backdrop-blur-sm bg-black/20 border border-white/10 focus:border-[#FA93FA]/50 transition-all",
+  gradient: "bg-text-display text-black",
+  gradientText: "text-text-display",
+  glass: "bg-surface border border-border",
+  glassLight: "bg-surface border border-border",
+  glassDark: "bg-surface-raised border border-border",
+  glassHover: "hover:bg-surface-raised transition-colors duration-200",
+  glassBorder: "border border-border",
+  glassCard: "bg-surface border border-border rounded-lg",
+  glassInput: "bg-transparent border-b border-border-visible focus:border-text-primary transition-colors",
 };
