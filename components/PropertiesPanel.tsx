@@ -76,7 +76,7 @@ export function PropertiesPanel({ file, onUpdate, themeMode }: PropertiesPanelPr
 
   return (
     <div className={clsx(
-      "absolute right-6 bottom-24 h-80 w-64 rounded-lg flex flex-col overflow-hidden bg-surface border border-border transition-all duration-300 z-40"
+      "absolute right-6 bottom-24 h-auto max-h-[400px] w-64 rounded-lg flex flex-col overflow-hidden bg-surface border border-border transition-all duration-300 z-40"
     )}>
       <div className={clsx(
         "p-4 border-b border-border flex items-center gap-2"
@@ -139,6 +139,31 @@ export function PropertiesPanel({ file, onUpdate, themeMode }: PropertiesPanelPr
             >
               <Grid3X3 size={14} />
               Wireframe
+            </button>
+          </div>
+        </div>
+
+        <div className={clsx("h-px my-4 bg-border")} />
+
+        {/* Geometry Properties */}
+        <div className="flex flex-col gap-3">
+          <span className={clsx("text-[11px] font-mono uppercase tracking-widest text-text-secondary")}>
+            Geometry Tools
+          </span>
+          
+          <div className="flex gap-2">
+            <button
+              onClick={() => onUpdate(file.id, { action: { type: 'SUBDIVIDE', timestamp: Date.now() } })}
+              className="flex-1 flex items-center justify-center gap-2 py-1.5 rounded text-[11px] font-mono uppercase tracking-widest bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 transition-colors border border-blue-500/20"
+            >
+              Subdivide
+            </button>
+            
+            <button
+              onClick={() => onUpdate(file.id, { action: { type: 'OPTIMIZE', timestamp: Date.now() } })}
+              className="flex-1 flex items-center justify-center gap-2 py-1.5 rounded text-[11px] font-mono uppercase tracking-widest bg-orange-500/10 hover:bg-orange-500/20 text-orange-500 transition-colors border border-orange-500/20"
+            >
+              Optimize
             </button>
           </div>
         </div>

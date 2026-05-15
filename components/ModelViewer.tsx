@@ -1,6 +1,6 @@
 import React, { useMemo, useEffect, forwardRef, useState, useRef } from 'react';
 import { useLoader, useThree } from '@react-three/fiber';
-import { STLLoader, OBJLoader, PLYLoader, SimplifyModifier } from 'three-stdlib';
+import { STLLoader, OBJLoader, PLYLoader, SimplifyModifier, TessellateModifier } from 'three-stdlib';
 import * as THREE from 'three';
 import { FileData, ToolMode, MeshMetadata } from '../types';
 import { calculateMeshStats } from '../utils/meshUtils';
@@ -137,6 +137,18 @@ export const ModelViewer = forwardRef<THREE.Mesh, ModelViewerProps>(({ file, vis
            saveHistory(simplified);
          } catch (e) {
            console.error("Optimization failed", e);
+         }
+      } else if (file.action.type === 'SUBDIVIDE') {
+         try {
+           // We use TessellateModifier to subdivide mesh.
+           // It breaks down faces with edges longer than maxEdgeLength.
+           // A default of 0.1 for maxEdgeLength and multiple iterations provides good subdivision.
+           const modifier = new TessellateModifier(0.1, 2);
+           const subdivided = modifier.modify(meshGeometry);
+           setMeshGeometry(subdivided);
+           saveHistory(subdivided);
+         } catch (e) {
+           console.error("Subdivision failed", e);
          }
       } else if (file.action.type === 'UNDO') {
          if (historyIndexRef.current > 0) {

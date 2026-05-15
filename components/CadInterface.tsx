@@ -23,6 +23,8 @@ import { Dock } from './ui/dock-two';
 import { Odontogram } from './Odontogram';
 import { ImplantModule } from './ImplantModule';
 import { SurgicalGuideModule } from './SurgicalGuideModule';
+import { DicomViewerModule } from './DicomViewerModule';
+import { ToothPlacementModule } from './ToothPlacementModule';
 import { useToast } from './ui/use-toast';
 import { 
   Brush, Slice, Maximize, Ruler, Globe, Box, Grid3X3, Save, Eye, EyeOff, MoreHorizontal,
@@ -180,6 +182,8 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
   const [isOdontogramOpen, setIsOdontogramOpen] = useState(false);
   const [isImplantModuleOpen, setIsImplantModuleOpen] = useState(false);
   const [isSurgicalGuideModuleOpen, setIsSurgicalGuideModuleOpen] = useState(false);
+  const [isDicomViewerOpen, setIsDicomViewerOpen] = useState(false);
+  const [isToothPlacementOpen, setIsToothPlacementOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const t = TRANSLATIONS[language];
 
@@ -714,38 +718,15 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
   const selectedFile = files.find(f => f.id === selectedId);
 
   const tools = [
-    { id: 'SELECT', label: 'Select (Q)', icon: Icons.Select },
-    { id: 'MOVE', label: 'Move (W)', icon: Icons.Move },
-    { id: 'ROTATE', label: 'Rotate (E)', icon: Icons.Rotate },
-    { id: 'SCALE', label: 'Scale (R)', icon: Icons.Scale },
-    { id: 'CLIP', label: 'Cut/Clip', icon: Slice },
-    { id: 'CROP', label: 'Crop Scene', icon: Crop },
-    { id: 'BOOLEAN_CUT', label: 'Boolean Cut', icon: Scissors },
-    { id: 'SCULPT', label: 'Sculpt', icon: Brush },
-    { id: 'SEGMENT', label: 'Segment', icon: PieChart },
-    { id: 'MEASURE', label: 'Measure (Ctrl+R)', icon: Icons.Measure },
-  ];
-
-  const expertTools = [
-      { id: 'INSERTION', label: "Insertion Direction", icon: ArrowDownToLine },
-      { id: 'CROWN', label: "Crown Bottoms", icon: Layers },
-      { id: 'COPY', label: "Copy/Mirror", icon: Copy },
-      { id: 'FREEFORM', label: "Free-form", icon: Brush },
-      { id: 'CONNECTORS', label: "Connectors", icon: Merge },
-      { id: 'THICKNESS', label: "Min Thickness", icon: Minimize2 },
-      { id: 'ARTICULATOR', label: "Articulator", icon: Box },
-      { id: 'ALIGN', label: "Model Alignment", icon: AlignCenter },
-      { id: 'EXPORT_PROD', label: "Export Production", icon: Printer },
+    { id: 'SCULPT', label: 'Moldeado', icon: Brush },
+    { id: 'CLIP', label: 'Corte', icon: Scissors },
+    { id: 'POINT_ADD', label: 'Punto', icon: Crosshair },
+    { id: 'ALIGN', label: 'Alineación', icon: Magnet },
+    { id: 'MEASURE', label: 'Colocación Puntos', icon: Target },
   ];
 
   const dockItems = [
     ...tools.map(t => ({
-      icon: t.icon,
-      label: t.label,
-      active: activeTool === t.id,
-      onClick: () => setActiveTool(t.id as ToolMode)
-    })),
-    ...expertTools.map(t => ({
       icon: t.icon,
       label: t.label,
       active: activeTool === t.id,
@@ -821,6 +802,8 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
         {isOdontogramOpen && <Odontogram onClose={() => setIsOdontogramOpen(false)} />}
         {isImplantModuleOpen && <ImplantModule themeMode={themeMode} onClose={() => setIsImplantModuleOpen(false)} />}
         {isSurgicalGuideModuleOpen && <SurgicalGuideModule themeMode={themeMode} onClose={() => setIsSurgicalGuideModuleOpen(false)} />}
+        {isDicomViewerOpen && <DicomViewerModule themeMode={themeMode} onClose={() => setIsDicomViewerOpen(false)} />}
+        {isToothPlacementOpen && <ToothPlacementModule themeMode={themeMode} onClose={() => setIsToothPlacementOpen(false)} />}
         {isCommandPaletteOpen && (
           <motion.div 
             initial={{ opacity: 0 }}
@@ -879,10 +862,10 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
         <Canvas shadows camera={{ position: [8, 8, 8], fov: 45, far: 100000, near: 0.1 }} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }}>
           <CameraController zoomTrigger={zoomTrigger} selectedMesh={selectedMesh} />
           <CropManager cropStart={cropStart} cropEnd={cropEnd} setCropPlanes={setCropPlanes} />
-          <color attach="background" args={[themeMode === 'dark' ? '#1a1a1a' : '#dcdcdc']} />
+          <color attach="background" args={[themeMode === 'dark' ? '#1c1c1c' : '#e0e0e0']} />
           <Environment preset={themeMode === 'dark' ? 'city' : 'studio'} />
           <group>
-            {gridVisible && <Grid infiniteGrid fadeDistance={50} sectionColor={themeMode === 'dark' ? "#C967E8" : "#999"} cellColor={themeMode === 'dark' ? "#333" : "#ddd"} />}
+            {gridVisible && <Grid infiniteGrid fadeDistance={50} sectionColor={themeMode === 'dark' ? "#666666" : "#aaaaaa"} cellColor={themeMode === 'dark' ? "#333333" : "#cccccc"} />}
             <Suspense fallback={null}>
               {/* Enabled Center to ensure imported models appear at the world origin, fixing 'invisible' uploads that are far away */}
               <Center>
@@ -940,7 +923,7 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
             {selectedId && selectedMesh && ['MOVE', 'ROTATE', 'SCALE'].includes(activeTool) && (
                <TransformControls ref={transformRef} object={selectedMesh} mode={activeTool === 'ROTATE' ? 'rotate' : activeTool === 'SCALE' ? 'scale' : 'translate'} space={transformSpace} size={1.0} onMouseDown={() => { if (orbitRef.current) orbitRef.current.enabled = false; }} onMouseUp={(e) => { if (orbitRef.current) orbitRef.current.enabled = true; handleTransformChange(); }} translationSnap={snapValue || undefined} rotationSnap={snapValue ? THREE.MathUtils.degToRad(snapValue * 10) : undefined} scaleSnap={snapValue ? snapValue * 0.1 : undefined} />
             )}
-            {activeTool === 'CLIP' && (<mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[15, 15]} /><meshBasicMaterial color="#FA93FA" opacity={0.1} transparent side={THREE.DoubleSide} /><lineSegments><edgesGeometry args={[new THREE.PlaneGeometry(15, 15)]} /><lineBasicMaterial color="#FA93FA" /></lineSegments></mesh>)}
+            {activeTool === 'CLIP' && (<mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[15, 15]} /><meshBasicMaterial color="#88aaff" opacity={0.1} transparent side={THREE.DoubleSide} /><lineSegments><edgesGeometry args={[new THREE.PlaneGeometry(15, 15)]} /><lineBasicMaterial color="#88aaff" /></lineSegments></mesh>)}
           </group>
           <OrbitControls 
             ref={orbitRef} 
@@ -959,11 +942,11 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
                 RIGHT: controlScheme === 'cad' ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN
             }}
           />
-          <GizmoHelper alignment="top-right" margin={[80, 80]}><GizmoViewport axisColors={['#FA93FA', '#C967E8', '#983AD6']} labelColor="white" /></GizmoHelper>
+          <GizmoHelper alignment="top-right" margin={[80, 80]}><GizmoViewport axisColors={['#ff3b3b', '#00d238', '#2d82ff']} labelColor="white" /></GizmoHelper>
         </Canvas>
         
         {/* Context Menu & Header Omitted for brevity (Standard implementations preserved from previous file) */}
-        {contextMenu && (<div className={clsx("absolute z-50 min-w-[200px] bg-surface border border-border rounded-lg py-1 overflow-hidden animate-in fade-in zoom-in-95 duration-100")} style={{ top: contextMenu.y, left: contextMenu.x }} onClick={(e) => e.stopPropagation()}>{contextMenu.type === 'object' && contextMenu.targetId ? (<><div className={clsx("px-4 py-2 text-[11px] font-mono uppercase tracking-widest text-text-secondary border-b border-border-visible")}>OBJECT MENU</div><button onClick={() => { focusSelection(contextMenu.targetId); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Zoom to Object"><Maximize size={14} /> Zoom to Object</button><button onClick={() => { toggleVisibility(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Visibility"><Eye size={14} /> Toggle Visibility</button><button onClick={() => { toggleWireframe(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Wireframe"><Grid3X3 size={14} /> Toggle Wireframe</button><div className={clsx("h-px my-1 bg-border-visible")} /><button onClick={() => { exportSTL(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm hover:bg-surface-raised text-text-primary flex items-center gap-2")} title="Export STL"><Save size={14} /> {t.export_stl}</button></>) : (<><div className={clsx("px-4 py-2 text-[11px] font-mono uppercase tracking-widest text-text-secondary border-b border-border-visible")}>GENERAL</div><button onClick={() => { setGridVisible(!gridVisible); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Grid"><Grid3X3 size={14} /> Toggle Grid</button><button onClick={() => { resetView(); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Reset View"><Maximize size={14} /> {t.reset_view}</button></>)}</div>)}
+        {contextMenu && (<div className={clsx("absolute z-50 min-w-[200px] bg-surface border border-border rounded-lg py-1 overflow-hidden animate-in fade-in zoom-in-95 duration-100")} style={{ top: contextMenu.y, left: contextMenu.x }} onClick={(e) => e.stopPropagation()}>{contextMenu.type === 'object' && contextMenu.targetId ? (<><div className={clsx("px-4 py-2 text-[11px] font-mono uppercase tracking-widest text-text-secondary border-b border-border-visible")}>OBJECT MENU</div><button onClick={() => { focusSelection(contextMenu.targetId); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Zoom to Object"><Maximize size={14} /> Zoom to Object</button><button onClick={() => { toggleVisibility(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Visibility"><Eye size={14} /> Toggle Visibility</button><button onClick={() => { toggleWireframe(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Wireframe"><Grid3X3 size={14} /> Toggle Wireframe</button><div className={clsx("h-px my-1 bg-border-visible")} /><button onClick={() => { updateFileProperty(contextMenu.targetId!, { action: { type: 'SUBDIVIDE', timestamp: Date.now() } }); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Subdivide Mesh"><Layers size={14} /> Subdivide Mesh</button><button onClick={() => { updateFileProperty(contextMenu.targetId!, { action: { type: 'OPTIMIZE', timestamp: Date.now() } }); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Optimize Mesh"><Minimize2 size={14} /> Optimize Mesh</button><div className={clsx("h-px my-1 bg-border-visible")} /><button onClick={() => { exportSTL(contextMenu.targetId!); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm hover:bg-surface-raised text-text-primary flex items-center gap-2")} title="Export STL"><Save size={14} /> {t.export_stl}</button></>) : (<><div className={clsx("px-4 py-2 text-[11px] font-mono uppercase tracking-widest text-text-secondary border-b border-border-visible")}>GENERAL</div><button onClick={() => { setGridVisible(!gridVisible); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Toggle Grid"><Grid3X3 size={14} /> Toggle Grid</button><button onClick={() => { resetView(); setContextMenu(null); }} className={clsx("w-full text-left px-4 py-2 text-sm flex items-center gap-2 hover:bg-surface-raised text-text-primary")} title="Reset View"><Maximize size={14} /> {t.reset_view}</button></>)}</div>)}
         <div className={clsx("absolute top-0 left-0 right-0 h-16 flex justify-between items-center px-6 z-10 bg-surface border-b border-border transition-all duration-300")}>
            <div className="flex items-center gap-4">
                <div className="w-10 h-10 rounded-lg overflow-hidden border border-border shadow-md">
@@ -1011,8 +994,15 @@ export const CadInterface: React.FC<CadInterfaceProps> = ({ language, setLanguag
                         {
                           title: "Clinical",
                           items: [
+                            { label: "DICOM Viewer", description: "Advanced 2D/3D DICOM Viewer", icon: Activity, onClick: () => setIsDicomViewerOpen(true) },
                             { label: "Implant Planning", description: "Virtual implant placement", icon: Syringe, onClick: () => setIsImplantModuleOpen(true) },
                             { label: "Surgical Guide", description: "Create patient-specific guides", icon: Target, onClick: () => setIsSurgicalGuideModuleOpen(true) },
+                          ]
+                        },
+                        {
+                          title: "Restorative",
+                          items: [
+                            { label: "Tooth Placement", description: "Position and adapt virtual teeth models", icon: Sparkles, onClick: () => setIsToothPlacementOpen(true) },
                           ]
                         }
                       ]

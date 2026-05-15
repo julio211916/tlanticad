@@ -1,4 +1,4 @@
-export type ToolMode = 'SELECT' | 'MOVE' | 'ROTATE' | 'SCALE' | 'CLIP' | 'MEASURE' | 'SEGMENT' | 'SCULPT' | 'VOXELIZE' | 'POINT_CLOUD' | 'BOOLEAN_CUT' | 'CROP';
+export type ToolMode = 'SELECT' | 'MOVE' | 'ROTATE' | 'SCALE' | 'CLIP' | 'MEASURE' | 'SEGMENT' | 'SCULPT' | 'VOXELIZE' | 'POINT_CLOUD' | 'BOOLEAN_CUT' | 'CROP' | 'ALIGN' | 'POINT_ADD';
 export type Language = 'en' | 'es' | 'ru' | 'it' | 'fr' | 'pt';
 export type ThemeMode = 'dark' | 'light';
 
@@ -47,7 +47,7 @@ export interface FileData {
   isSegmented?: boolean;
 
   // Actions
-  action?: { type: 'OPTIMIZE' | 'UNDO' | 'REDO', timestamp: number };
+  action?: { type: 'OPTIMIZE' | 'UNDO' | 'REDO' | 'SUBDIVIDE', timestamp: number };
 }
 
 export interface ViewportState {
